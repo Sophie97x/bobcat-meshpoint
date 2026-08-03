@@ -1,0 +1,1103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bobcat 300 → Meshpoint</title>
+<meta name="description" content="Turn a retired Bobcat Miner 300 into a Meshtastic base station. Every command generated for your country, computer and model.">
+<style>
+  :root{
+    --bg:#f7f7f5; --panel:#fff; --ink:#1b1b1b; --mut:#71716b; --line:#e5e4de;
+    --accent:#c0392b; --accent2:#1a5490; --ok:#2d7a3e; --warn:#b5820a; --fail:#c0392b;
+    --code:#f3f3f0; --codeink:#24262b;
+    --shadow:0 1px 3px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme:dark){
+    :root{ --bg:#161719; --panel:#1f2124; --ink:#e9e9e7; --mut:#9c9c97; --line:#33353b;
+           --code:#0f1114; --codeink:#d7d9dd; --accent:#e5644f; --accent2:#6fa8dc;
+           --ok:#5cbd72; --warn:#e0b544; --fail:#e5644f;
+           --shadow:0 1px 3px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.3); }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Ubuntu,Helvetica,Arial,sans-serif}
+  .wrap{max-width:680px;margin:0 auto;padding:0 18px 80px}
+
+  /* header + progress */
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 0 14px}
+  .brand{font-size:15px;font-weight:600;letter-spacing:-.2px}
+  .brand span{color:var(--mut);font-weight:400}
+  .helpbtn{background:transparent;border:1.5px solid var(--line);color:var(--mut);
+           border-radius:20px;padding:5px 14px;font:inherit;font-size:12.5px;cursor:pointer}
+  .helpbtn:hover{border-color:var(--accent2);color:var(--accent2)}
+
+  .dots{display:flex;gap:6px;margin-bottom:20px}
+  .dot{flex:1;height:3px;border-radius:2px;background:var(--line);cursor:pointer;position:relative}
+  .dot.done{background:var(--ok)}
+  .dot.cur{background:var(--accent)}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+        padding:26px 28px;box-shadow:var(--shadow)}
+  h1{margin:0 0 4px;font-size:22px;letter-spacing:-.4px}
+  .lead{color:var(--mut);font-size:14px;margin:0 0 22px}
+  h3{font-size:12px;margin:22px 0 9px;text-transform:uppercase;letter-spacing:.8px;color:var(--mut);font-weight:600}
+  h3:first-of-type{margin-top:0}
+  p{margin:0 0 12px}
+  .mut{color:var(--mut);font-size:13.5px}
+  a{color:var(--accent2)}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;
+       background:var(--code);color:var(--codeink);padding:1px 5px;border-radius:4px}
+
+  /* chips */
+  .chips{display:flex;flex-wrap:wrap;gap:7px}
+  .chip{border:1.5px solid var(--line);border-radius:9px;padding:8px 13px;cursor:pointer;
+        background:transparent;font:inherit;font-size:13.5px;color:inherit;transition:.12s}
+  .chip:hover{border-color:var(--accent2)}
+  .chip.sel{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,transparent);font-weight:600}
+  .chip small{display:block;font-size:11px;color:var(--mut);font-weight:400;margin-top:1px}
+  .chip.sel small{color:var(--accent)}
+
+  /* fields */
+  .fields{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+  label{display:block;font-size:12.5px;font-weight:600;margin-bottom:5px}
+  label .opt{font-weight:400;color:var(--mut)}
+  input[type=text],input[type=number],select,textarea{width:100%;padding:10px 12px;
+       border:1.5px solid var(--line);border-radius:9px;background:var(--panel);color:var(--ink);
+       font:inherit;font-size:14px}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent2)}
+  input.bad{border-color:var(--fail)}
+  .hint{font-size:11.5px;color:var(--mut);margin-top:4px}
+  .check{display:flex;gap:9px;align-items:flex-start;margin:12px 0}
+  .check input{margin-top:3px;flex:none}
+  .check label{font-weight:400;font-size:13.5px;margin:0}
+
+  /* locate button */
+  .locrow{display:flex;gap:8px;align-items:center;margin-top:7px;flex-wrap:wrap}
+  .mini{background:transparent;border:1.5px solid var(--line);color:var(--accent2);
+        border-radius:8px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+  .mini:hover:not(:disabled){border-color:var(--accent2)}
+  .mini:disabled{opacity:.5;cursor:default}
+  .locmsg{font-size:11.5px;color:var(--mut);flex:1;min-width:140px}
+  .locmsg.ok{color:var(--ok)}
+  .locmsg.err{color:var(--warn)}
+
+  /* power strip */
+  .power{display:flex;align-items:baseline;gap:10px;background:var(--code);border-radius:10px;
+         padding:13px 16px;margin:14px 0;flex-wrap:wrap}
+  .power .big{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--codeink)}
+  .power .lbl{font-size:13px;color:var(--mut);flex:1;min-width:150px}
+
+  /* notes */
+  .note{border-left:3px solid var(--accent2);background:color-mix(in srgb,var(--accent2) 7%,transparent);
+        padding:10px 13px;border-radius:0 8px 8px 0;font-size:13.5px;margin:12px 0}
+  .note.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+  .note.bad{border-color:var(--fail);background:color-mix(in srgb,var(--fail) 9%,transparent)}
+  .note.good{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 9%,transparent)}
+  .note b{display:block;margin-bottom:2px}
+
+  /* expanders */
+  details{margin:10px 0}
+  details>summary{cursor:pointer;font-size:12.5px;color:var(--mut);list-style:none;
+                  display:inline-block;border-bottom:1px dashed var(--line);padding-bottom:1px}
+  details>summary::-webkit-details-marker{display:none}
+  details>summary:hover{color:var(--accent2);border-color:var(--accent2)}
+  details[open]>summary{margin-bottom:8px}
+  .exp{font-size:13.5px;color:var(--ink);padding-left:2px}
+
+  /* commands */
+  .cmdwrap{position:relative;margin:9px 0}
+  .cmd{background:var(--code);color:var(--codeink);border:1px solid var(--line);border-radius:9px;
+       padding:13px 15px;padding-right:72px;font-family:ui-monospace,Menlo,Consolas,monospace;
+       font-size:12.2px;line-height:1.6;white-space:pre;overflow-x:auto;margin:0}
+  .cp{position:absolute;top:8px;right:8px;background:var(--panel);border:1px solid var(--line);
+      border-radius:6px;padding:4px 10px;font:inherit;font-size:11px;cursor:pointer;color:var(--mut)}
+  .cp:hover{border-color:var(--accent2);color:var(--accent2)}
+  .cp.done{color:var(--ok);border-color:var(--ok)}
+
+  /* stages */
+  .stg{border:1px solid var(--line);border-radius:11px;margin:10px 0;overflow:hidden}
+  .stg>summary{padding:13px 15px;cursor:pointer;font-size:14px;font-weight:600;list-style:none;
+               display:flex;align-items:center;gap:9px;border-bottom:1px solid transparent}
+  .stg>summary::-webkit-details-marker{display:none}
+  .stg[open]>summary{border-bottom-color:var(--line)}
+  .stg .n{background:var(--accent);color:#fff;width:21px;height:21px;border-radius:50%;flex:none;
+          display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700}
+  .stg .body{padding:12px 15px 14px}
+  .stg summary::after{content:"▸";margin-left:auto;color:var(--mut);font-size:12px}
+  .stg[open] summary::after{content:"▾"}
+
+  /* nav */
+  .nav{display:flex;gap:10px;align-items:center;margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+  .btn{background:var(--accent2);color:#fff;border:none;border-radius:9px;padding:11px 22px;
+       font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
+  .btn:hover{filter:brightness(1.1)}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn.sec{background:transparent;color:var(--mut);border:1.5px solid var(--line);font-weight:500}
+  .btn.sec:hover{border-color:var(--accent2);color:var(--accent2);filter:none}
+  .nav .sp{flex:1}
+  .navnote{font-size:12.5px;color:var(--warn)}
+
+  /* summary chips on final step */
+  .sumgrid{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin:14px 0}
+  .sumgrid div{background:var(--code);border-radius:9px;padding:10px 12px;font-size:13px}
+  .sumgrid .k{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--mut);display:block}
+  .sumgrid b{font-size:14px}
+
+  /* checklist */
+  ol.steps{list-style:none;padding:0;margin:0}
+  ol.steps li{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+  ol.steps li:last-child{border-bottom:none}
+  ol.steps li.done span{text-decoration:line-through;opacity:.5}
+  ol.steps input{margin-top:2px;flex:none}
+
+  /* help view */
+  .helpsec{margin-bottom:26px}
+  .acc{border:1px solid var(--line);border-radius:9px;margin:7px 0;overflow:hidden}
+  .acc>summary{padding:11px 14px;cursor:pointer;font-weight:600;font-size:13.5px;list-style:none}
+  .acc>summary::-webkit-details-marker{display:none}
+  .acc>summary::before{content:"▸ ";color:var(--mut)}
+  .acc[open]>summary::before{content:"▾ "}
+  .acc .body{padding:0 14px 12px;font-size:13.5px}
+  .drow{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+  .drow:last-child{border-bottom:none}
+  .badge{flex:none;font-size:10px;font-weight:700;letter-spacing:.5px;padding:3px 7px;border-radius:5px;
+         margin-top:1px;min-width:42px;text-align:center}
+  .badge.pass{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+  .badge.warn{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+  .badge.fail{background:color-mix(in srgb,var(--fail) 15%,transparent);color:var(--fail)}
+  .dtext{flex:1;font-size:13.5px}
+  .dtext .dd{color:var(--mut);font-size:12px;margin-top:2px;font-family:ui-monospace,Menlo,monospace;word-break:break-word}
+  .dtext .df{margin-top:5px;font-size:13px;padding:7px 9px;border-radius:6px;
+             background:color-mix(in srgb,var(--accent2) 9%,transparent);border-left:2px solid var(--accent2)}
+  .tally{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap}
+  .tally div{padding:5px 12px;border-radius:8px;font-size:12.5px;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0}
+  th{text-align:left;padding:6px 8px;background:var(--code);font-size:11px;
+     text-transform:uppercase;letter-spacing:.4px;color:var(--mut)}
+  td{padding:6px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  tr.hl td{background:color-mix(in srgb,var(--accent) 10%,transparent);font-weight:600}
+  footer{text-align:center;color:var(--mut);font-size:11.5px;padding:22px 0 0;margin-top:22px;border-top:1px solid var(--line)}
+  .hidden{display:none!important}
+  @media (max-width:520px){
+    .wrap{padding:0 12px 70px}
+    .card{padding:20px 16px;border-radius:12px}
+    .cmd{font-size:11.4px;padding-right:14px;padding-top:36px}
+    .cp{top:6px;right:auto;left:8px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="top">
+    <div class="brand">Bobcat 300 <span>→ Meshpoint</span></div>
+    <button class="helpbtn" id="helpToggle">Help &amp; diagnostics</button>
+  </div>
+
+  <div class="dots" id="dots"></div>
+
+  <div id="wizard"></div>
+  <div id="help" class="hidden"></div>
+
+  <footer>
+    Based on <a href="https://github.com/KMX415/meshpoint" target="_blank" rel="noopener">Meshpoint</a> and
+    <a href="https://github.com/sicXnull/Bobcat-Armbian" target="_blank" rel="noopener">Bobcat-Armbian</a>.
+    RF limits checked 3 Aug 2026 — verify with your regulator before a permanent install.
+    Works offline; nothing leaves this page.
+  </footer>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+var TX_MAX=27, DIPOLE=2.15;
+var REPO="https://github.com/KMX415/meshpoint.git";
+var REL="https://github.com/sicXnull/Bobcat-Armbian/releases";
+
+/* 'erp' → conducted + (dBi − 2.15) − cable ≤ limit
+   'fcc' → ≤30 dBm conducted; above 6 dBi reduce dB-for-dB; no duty cycle */
+var REGIONS={
+ UK:{label:"UK",full:"United Kingdom",mp:"EU_868",band:"863–870 MHz",freq:"869.525",
+     rule:"erp",limit:27,duty:10,verified:true,authority:"Ofcom IR 2030",
+     url:"https://www.ofcom.org.uk/siteassets/resources/documents/spectrum/interface-requirements/ir-2030.pdf?v=415470",
+     subBand:"869.4–869.65 MHz",subMin:869.4,subMax:869.65},
+ EU:{label:"Europe",full:"Europe (EU/EEA)",mp:"EU_868",band:"863–870 MHz",freq:"869.525",
+     rule:"erp",limit:27,duty:10,verified:true,authority:"CEPT ERC REC 70-03",
+     url:"https://docdb.cept.org/download/4512",
+     subBand:"869.4–869.65 MHz",subMin:869.4,subMax:869.65},
+ US:{label:"USA",full:"United States",mp:"US",band:"902–928 MHz",freq:"906.875",
+     rule:"fcc",limit:30,freeGain:6,verified:true,authority:"FCC Part 15.247",
+     url:"https://www.ecfr.gov/current/title-47/chapter-I/subchapter-A/part-15/subpart-C/subject-group-ECFR2f2e5828339709e/section-15.247"},
+ ANZ:{label:"AU / NZ",full:"Australia / New Zealand",mp:"ANZ",band:"915–928 MHz",freq:"919.875",verified:false},
+ IN:{label:"India",full:"India",mp:"IN",band:"865–867 MHz",freq:"865.875",verified:false},
+ KR:{label:"Korea",full:"South Korea",mp:"KR",band:"920–923 MHz",freq:"922.875",verified:false},
+ SG:{label:"Singapore",full:"Singapore",mp:"SG_923",band:"917–925 MHz",freq:"917.875",verified:false}
+};
+
+var OSES={mac:{label:"macOS"},linux:{label:"Linux"},win:{label:"Windows"}};
+
+var MODELS={
+ G295:{label:"G295",sub:"validated",img:"Bobcat29X_EMMC_Flasher.img.xz",mode:"emmc",tone:"good",
+  note:"The model the community validated end to end. Flashing wipes the stock firmware permanently."},
+ G290:{label:"G290",sub:"should work",img:"Bobcat29X_EMMC_Flasher.img.xz",mode:"emmc",tone:"",
+  note:"Same image and same SX1302 as the G295, so the path should carry over — you're just ahead of the documentation."},
+ G285:{label:"G285",sub:"untested",img:"BobcatArmbian285.img.xz",mode:"sd",tone:"warn",
+  note:"Runs from the SD card, so it's fully reversible — but nobody has confirmed Meshpoint works on it. The GPIO pins in particular are a guess."},
+ G280:{label:"G280",sub:"not possible",img:null,mode:null,tone:"bad",
+  note:"No Armbian image has been released for the G280, so there's no route to Meshpoint on this hardware yet."},
+ UNK:{label:"Not sure",sub:"decide later",img:null,mode:"emmc",tone:"",
+  note:"Instructions assume a G295. Only the flashing step differs between models."}
+};
+
+var TROUBLE=[
+ {q:"Chip version 0x00 — concentrator not answering",
+  a:"<p>The most common failure. In this order:</p><ol>"+
+    "<li><b>Kernel packages still held?</b> <code>apt-mark showhold</code> — if an upgrade slipped through, SPI is gone.</li>"+
+    "<li><b>Overlay loaded?</b> <code>ls /dev/spidev5.0</code></li>"+
+    "<li><b>Full power cycle</b> — unplug 10+ seconds, antenna attached. A soft reboot doesn't always clear it.</li>"+
+    "<li><b>Drop-in complete?</b> It needs the bare <code>ExecStartPre=</code> line plus the whole GPIO sequence.</li>"+
+    "<li><b>G285:</b> the GPIO pins are G295 values and may be wrong.</li></ol>"},
+ {q:"/dev/spidev5.0 never appears",
+  a:"<div class='cmdwrap'><pre class='cmd'>grep overlays /boot/armbianEnv.txt\nls /boot/dtb/rockchip/overlay/ | grep spi\ndmesg | grep -i spi</pre></div>"+
+    "<p>If a different bus shows up, put it in Advanced on step 2 and the commands regenerate.</p>"},
+ {q:"Permission denied on /dev/spidev5.0",
+  a:"<div class='cmdwrap'><pre class='cmd'>usermod -aG dialout meshpoint\nsystemctl restart meshpoint</pre></div>"},
+ {q:"Worked, then broke after an apt upgrade",
+  a:"<p>Kernel drift. The holds either weren't applied or named packages that don't exist — a hold on a missing package fails silently.</p>"+
+    "<div class='cmdwrap'><pre class='cmd'>dpkg -l | grep -E 'u-boot|linux-image|linux-dtb'\napt-mark showhold</pre></div>"+
+    "<p>Compare and hold anything missing. Never <code>apt full-upgrade</code> here.</p>"},
+ {q:"Service won't start",
+  a:"<div class='cmdwrap'><pre class='cmd'>journalctl -u meshpoint -n 80 --no-pager</pre></div>"+
+    "<p>Usually a missing <code>upstream.auth_token</code>, unparseable <code>local.yaml</code>, or half-finished install.</p>"},
+ {q:"No packets, but chip reports 0x10",
+  a:"<p>Radio's alive, just not hearing anything. Check the region matches where you actually are, the antenna is connected and cut for your band, and look for <code>lgw_receive returned</code> in the logs. A quiet mesh is also possible — try a node in the same room.</p>"},
+ {q:"Can't find it on the network",
+  a:"<p>Most likely it's still on stock Helium firmware — there's no network path from that to Meshpoint, the card has to be written first. Otherwise check your router's client list, and use Ethernet for the build.</p>"},
+ {q:"Upstream 401 / 403",
+  a:"<p>Meshradar key wrong or revoked. Get a new one and update <code>upstream.auth_token</code>. A badly wrong clock breaks TLS the same way — check <code>timedatectl</code>.</p>"},
+ {q:"Poor range despite everything looking fine",
+  a:"<p>Check the hardware band first — Bobcats shipped in region SKUs, and a unit built for the other band works in software but radiates poorly. Then: antenna cut for your band, connector tight, TX power matched to gain, not sitting in a metal box.</p>"}
+];
+
+// ---------------------------------------------------------------- utils
+function $(s){return document.querySelector(s);}
+function el(t,c,h){var e=document.createElement(t); if(c)e.className=c; if(h!==undefined)e.innerHTML=h; return e;}
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(m){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m];});}
+function yq(s){return '"'+String(s).replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';}
+
+var STEPS=["Setup","Details","SD card","Commands","Finish"];
+var state={step:1,view:"wizard",region:"UK",os:"mac",model:"G295",ant:"3",cable:"0",
+           lat:"",lon:"",alt:"0",name:"My Meshpoint",key:"",ip:"",offline:false,tx:false,
+           rpin:"",ppin:"",spi:"",steps:{}};
+
+function save(){ try{ history.replaceState(null,"","#"+encodeURIComponent(JSON.stringify(state))); }catch(e){} }
+function load(){ try{ if(location.hash.length>3){ var o=JSON.parse(decodeURIComponent(location.hash.slice(1)));
+  for(var k in o) if(Object.prototype.hasOwnProperty.call(o,k)) state[k]=o[k]; } }catch(e){} }
+function R(){ return REGIONS[state.region]||REGIONS.UK; }
+function M(){ return MODELS[state.model]||MODELS.G295; }
+
+function maxConducted(reg,dBi,cable){
+  if(!reg.verified) return null;
+  var v;
+  if(reg.rule==="erp") v = reg.limit-(dBi-DIPOLE)+cable;
+  else v = reg.limit - Math.max(0,(dBi-cable)-reg.freeGain);
+  v=Math.floor(v); if(v>TX_MAX)v=TX_MAX; if(v<0)v=0; return v;
+}
+function txNow(){ return maxConducted(R(),parseFloat(state.ant)||3,parseFloat(state.cable)||0); }
+
+function copyBtn(pre){
+  var b=el("button","cp","copy"); b.type="button";
+  b.onclick=function(){
+    var t=pre.textContent;
+    var done=function(){b.textContent="copied";b.classList.add("done");
+      setTimeout(function(){b.textContent="copy";b.classList.remove("done");},1400);};
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done,fb); else fb();
+    function fb(){var ta=document.createElement("textarea");ta.value=t;ta.style.position="fixed";ta.style.opacity="0";
+      document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){b.textContent="select manually";}
+      document.body.removeChild(ta);}
+  };
+  return b;
+}
+function block(txt){
+  var w=el("div","cmdwrap"), pre=el("pre","cmd");
+  pre.textContent=txt; w.appendChild(pre); w.appendChild(copyBtn(pre)); return w;
+}
+function chips(items,cur,onPick){
+  var box=el("div","chips");
+  items.forEach(function(it){
+    var b=el("button","chip"+(cur===it.k?" sel":""),
+      esc(it.label)+(it.sub?("<small>"+esc(it.sub)+"</small>"):""));
+    b.type="button"; b.onclick=function(){ onPick(it.k); };
+    box.appendChild(b);
+  });
+  return box;
+}
+function expander(summary,html){
+  var d=el("details");
+  d.appendChild(el("summary",null,esc(summary)));
+  d.appendChild(el("div","exp",html));
+  return d;
+}
+function field(id,labelHtml,inputEl,hint){
+  var w=el("div");
+  var l=el("label",null,labelHtml); l.setAttribute("for",id);
+  w.appendChild(l); w.appendChild(inputEl);
+  if(hint) w.appendChild(el("div","hint",hint));
+  return w;
+}
+function textInput(id,val,ph){
+  var i=document.createElement("input"); i.type="text"; i.id=id; i.value=val||""; if(ph)i.placeholder=ph;
+  i.autocomplete="off"; return i;
+}
+
+// ---------------------------------------------------------------- config builders
+function buildYaml(tx){
+  var reg=R(), spi=state.spi||"/dev/spidev5.0", rst=state.rpin||"149";
+  var L=["device:","  device_name: "+yq(state.name||"My Meshpoint"),
+    "  latitude: "+state.lat,"  longitude: "+state.lon,"  altitude: "+(state.alt||0),"","radio:"];
+  if(reg.rule==="erp"){
+    L.push("  # "+reg.mp+" defaults to "+reg.freq+" MHz, inside the "+reg.subBand+" sub-band.");
+    L.push("  # frequency_mhz is deliberately NOT set: staying on the region default");
+    L.push("  # is what makes the duty cycle below lawful.");
+  } else {
+    L.push("  # "+reg.mp+" defaults to "+reg.freq+" MHz, inside "+reg.band+".");
+  }
+  L.push('  region: "'+reg.mp+'"');
+  if(tx!==null) L.push("  tx_power_dbm: "+tx);
+  L.push("","capture:","  sources:","    - concentrator","  concentrator:",
+    '    board: "sx1302"',"    spi_path: "+yq(spi),"    reset_pin: "+rst,
+    "","transmit:","  enabled: "+(state.tx?"true":"false"));
+  if(tx!==null) L.push("  tx_power_dbm: "+tx);
+  if(reg.verified&&reg.rule==="erp"){
+    L.push("  # Meshpoint auto-derives 1% for "+reg.mp+" (the figure for 868.0-868.6).");
+    L.push("  # "+reg.authority+" permits "+reg.duty+"% at "+reg.freq+" MHz. If you ever pin");
+    L.push("  # radio.frequency_mhz outside "+reg.subBand+", delete this line.");
+    L.push("  max_duty_cycle_percent: "+reg.duty+".0");
+  } else if(reg.verified){
+    L.push("  # No duty cycle limit under "+reg.authority+". Meshpoint's own 10% default");
+    L.push("  # for this region is left in place as a courtesy to the mesh.");
+  } else {
+    L.push("  # Duty cycle not set: limits for "+reg.full+" unverified. Check your regulator.");
+  }
+  L.push("","upstream:","  enabled: "+(state.offline?"false":"true"),"  auth_token: "+yq(state.key));
+  return L.join("\n");
+}
+function buildDropin(){
+  var spi=state.spi||"/dev/spidev5.0", base=spi.replace(/\.\d+$/,"");
+  var Rp=state.rpin||"149", P=state.ppin||"147";
+  return ["[Service]","ExecStartPre=","",
+   'ExecStartPre=+/bin/bash -c "cp /opt/meshpoint/config/sudoers-meshpoint /etc/sudoers.d/meshpoint && chmod 440 /etc/sudoers.d/meshpoint"',
+   "ExecStartPre=+/bin/chown -R meshpoint:meshpoint /opt/meshpoint/config","",
+   "ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.0 ] && ln -sf "+base+".0 /dev/spidev0.0 || true'",
+   "ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.1 ] && ln -sf "+base+".1 /dev/spidev0.1 || true'","",
+   "ExecStartPre=+/bin/sh -c 'chown root:dialout "+base+".* && chmod 660 "+base+".* || true'","",
+   "ExecStartPre=+/bin/sh -c '[ ! -d /sys/class/gpio/gpio"+Rp+" ] && echo "+Rp+" > /sys/class/gpio/export || true'",
+   "ExecStartPre=+/bin/sh -c '[ ! -d /sys/class/gpio/gpio"+P+" ] && echo "+P+" > /sys/class/gpio/export || true'",
+   "ExecStartPre=+/bin/sleep 0.2","",
+   "ExecStartPre=+/bin/sh -c 'echo out > /sys/class/gpio/gpio"+Rp+"/direction'",
+   "ExecStartPre=+/bin/sh -c 'echo out > /sys/class/gpio/gpio"+P+"/direction'","",
+   "ExecStartPre=+/bin/sh -c 'echo 1 > /sys/class/gpio/gpio"+P+"/value'",
+   "ExecStartPre=+/bin/sh -c 'echo 0 > /sys/class/gpio/gpio"+Rp+"/value'",
+   "ExecStartPre=+/bin/sleep 0.3",
+   "ExecStartPre=+/bin/sh -c 'echo 1 > /sys/class/gpio/gpio"+Rp+"/value'",
+   "ExecStartPre=+/bin/sleep 0.3",
+   "ExecStartPre=+/bin/sh -c 'echo 0 > /sys/class/gpio/gpio"+Rp+"/value'","",
+   "ExecStartPre=+/bin/sleep 1.5"].join("\n");
+}
+var STAGES=[
+ {t:"Pin the kernel, enable SPI",note:"Reboots when done. It also prints which Bobcat model it thinks you have.",cmd:function(){ return "" +
+  "set -e\n"+
+  "# what are we actually on?\n"+
+  "echo \"model: $(tr -d '\\0' </proc/device-tree/model 2>/dev/null)\"\n"+
+  "PKGS=$(dpkg-query -W -f='${Package}\\n' | grep -E '^linux-image-current-rockchip64$|^linux-dtb-current-rockchip64$|^linux-u-boot-.*-current$')\n"+
+  "case \"$PKGS\" in *29x*) echo 'family: G290/G295 - the validated path';; *) echo 'family: not the 29x series - GPIO pins below may be wrong';; esac\n\n"+
+  "# pin the kernel: an apt upgrade here silently breaks SPI\n"+
+  "echo \"holding: $PKGS\"\napt-mark hold $PKGS\napt-mark showhold\n\n"+
+  "cp -a /boot/armbianEnv.txt /boot/armbianEnv.txt.bak.$(date +%s)\n"+
+  "if grep -q '^overlays=' /boot/armbianEnv.txt; then\n"+
+  "  grep -q 'spi5-m1' /boot/armbianEnv.txt || sed -i 's/^overlays=\\(.*\\)$/overlays=\\1 spi5-m1/' /boot/armbianEnv.txt\n"+
+  "else\n  echo 'overlays=spi5-m1' >> /boot/armbianEnv.txt\nfi\n"+
+  "grep '^overlays=' /boot/armbianEnv.txt\n\n"+
+  "echo 'rebooting in 5s...'; sleep 5; reboot";}},
+ {t:"Install and configure",note:"The long one — it builds the radio driver, writes your settings, then reboots. Leave it running.",cmd:function(){ return "" +
+  "set -e\n"+
+  "ls -l /dev/spidev5.0 || { echo 'NO SPI BUS - stop here, see Help'; exit 1; }\n\n"+
+  "# --- install ---------------------------------------------------------\n"+
+  "apt-get update\napt-get install -y git\n"+
+  "[ -d /opt/meshpoint/.git ] || git clone "+REPO+" /opt/meshpoint\n\n"+
+  "# stop install.sh upgrading the kernel we just pinned\n"+
+  "sed -i 's/^\\([[:space:]]*\\)\\(apt-get upgrade.*\\)$/\\1# \\2  # disabled: Bobcat kernel pin/' /opt/meshpoint/scripts/install.sh\n\n"+
+  "bash /opt/meshpoint/scripts/install.sh\n\n"+
+  "# --- configure -------------------------------------------------------\n"+
+  "mkdir -p /opt/meshpoint/config\n"+
+  "[ -f /opt/meshpoint/config/local.yaml ] && cp -a /opt/meshpoint/config/local.yaml /opt/meshpoint/config/local.yaml.bak.$(date +%s)\n\n"+
+  "cat > /opt/meshpoint/config/local.yaml <<'YAML_EOF'\n"+buildYaml(txNow())+"\nYAML_EOF\n\n"+
+  "usermod -aG dialout meshpoint\n\n"+
+  "# Meshpoint expects Pi paths and GPIO numbering; this bridges the gap\n"+
+  "mkdir -p /etc/systemd/system/meshpoint.service.d\n"+
+  "cat > /etc/systemd/system/meshpoint.service.d/override.conf <<'CONF_EOF'\n"+buildDropin()+"\nCONF_EOF\n\n"+
+  "systemctl daemon-reload\necho 'rebooting in 5s...'; sleep 5; reboot";}},
+ {t:"Check it worked",note:"You want chip version 0x10. 0x00 means the radio isn't answering — see Help.",cmd:function(){ return "" +
+  "systemctl restart meshpoint\nsleep 25\n"+
+  "journalctl -u meshpoint -n 80 --no-pager | grep -iE 'chip version|lgw_start|0x1[023]|0x00|error' || true\n"+
+  "echo '---'\nsystemctl is-active meshpoint\n"+
+  "echo \"dashboard: http://$(hostname -I | awk '{print $1}'):8080\"";}}
+];
+
+function diagCmd(){
+ return "{ echo \"MPDOC|arch|$(uname -m)\"\n"+
+  "echo \"MPDOC|model|$(tr -d '\\0' </proc/device-tree/model 2>/dev/null)\"\n"+
+  "echo \"MPDOC|freemb|$(df -Pm / | awk 'NR==2{print $4}')\"\n"+
+  "echo \"MPDOC|kpkgs|$(dpkg-query -W -f='${Package}\\n' 2>/dev/null | grep -E '^linux-(image|dtb)-current-rockchip64$|^linux-u-boot-.*-current$' | tr '\\n' ' ')\"\n"+
+  "echo \"MPDOC|held|$(apt-mark showhold 2>/dev/null | tr '\\n' ' ')\"\n"+
+  "echo \"MPDOC|overlays|$(grep '^overlays=' /boot/armbianEnv.txt 2>/dev/null)\"\n"+
+  "echo \"MPDOC|spidev|$(ls /dev/spidev* 2>/dev/null | tr '\\n' ' ')\"\n"+
+  "echo \"MPDOC|installed|$([ -d /opt/meshpoint/.git ] && echo yes || echo no)\"\n"+
+  "echo \"MPDOC|aptupg|$(grep -cE '^[[:space:]]*apt-get upgrade' /opt/meshpoint/scripts/install.sh 2>/dev/null || echo 0)\"\n"+
+  "echo \"MPDOC|dialout|$(id -nG meshpoint 2>/dev/null)\"\n"+
+  "echo \"MPDOC|dropin|$([ -f /etc/systemd/system/meshpoint.service.d/override.conf ] && echo yes || echo no)\"\n"+
+  "echo \"MPDOC|region|$(grep -E '^[[:space:]]*region:' /opt/meshpoint/config/local.yaml 2>/dev/null | head -1 | tr -d ' ')\"\n"+
+  "echo \"MPDOC|freq|$(grep -E '^[[:space:]]*frequency_mhz:' /opt/meshpoint/config/local.yaml 2>/dev/null | head -1 | tr -d ' ')\"\n"+
+  "echo \"MPDOC|duty|$(grep -E 'max_duty_cycle_percent' /opt/meshpoint/config/local.yaml 2>/dev/null | head -1 | tr -d ' ')\"\n"+
+  "echo \"MPDOC|txdbm|$(grep -E 'tx_power_dbm:' /opt/meshpoint/config/local.yaml 2>/dev/null | head -1 | tr -d ' ')\"\n"+
+  "echo \"MPDOC|spipath|$(grep -E 'spi_path:' /opt/meshpoint/config/local.yaml 2>/dev/null | head -1 | tr -d ' ')\"\n"+
+  "echo \"MPDOC|token|$(grep -qE 'auth_token:[[:space:]]*[^[:space:]]' /opt/meshpoint/config/local.yaml 2>/dev/null && echo set || echo missing)\"\n"+
+  "echo \"MPDOC|service|$(systemctl is-active meshpoint 2>/dev/null)\"\n"+
+  "echo \"MPDOC|chip|$(journalctl -u meshpoint -n 500 --no-pager 2>/dev/null | grep -oiE '0x1[023]|0x00' | tail -1)\"\n"+
+  "echo \"MPDOC|rx|$(journalctl -u meshpoint -n 500 --no-pager 2>/dev/null | grep -c 'lgw_receive returned')\"\n"+
+  "echo \"MPDOC|err|$(journalctl -u meshpoint -n 300 --no-pager 2>/dev/null | grep -ciE 'permission denied|null bytes|loose object is corrupt')\"\n"+
+  "} 2>/dev/null";
+}
+
+/* ---- diagnostic rules ---------------------------------------------------- */
+function ok(l,d){return {status:"pass",label:l,detail:d||"",fix:""};}
+function wn(l,d,f){return {status:"warn",label:l,detail:d||"",fix:f||""};}
+function bd(l,f){return {status:"fail",label:l,detail:"",fix:f||""};}
+var RULES=[
+ {id:"arch",run:function(f){ if(!f.arch) return null;
+   return f.arch==="aarch64"?ok("Architecture is aarch64",f.arch)
+     :bd("Architecture is "+f.arch+", not aarch64","Meshpoint needs 64-bit userspace — wrong image."); }},
+ {id:"host",run:function(f){ if(f.model===undefined) return null;
+   return /rk3566|rockchip|bobcat/i.test(f.model||"")?ok("Rockchip host detected",f.model)
+     :wn("Host doesn't look like a Bobcat",f.model||"(unreadable)","If it's a Raspberry Pi, use the standard Meshpoint install."); }},
+ {id:"disk",run:function(f){ var mb=parseInt(f.freemb,10); if(isNaN(mb)) return null;
+   if(mb>=1500) return ok("Disk space fine",mb+" MB free");
+   if(mb>=500) return wn("Disk space low",mb+" MB free","The build needs room.");
+   return bd("Disk space critically low ("+mb+" MB)","apt-get clean && journalctl --vacuum-size=50M"); }},
+ {id:"holds",run:function(f){ if(f.kpkgs===undefined) return null;
+   var want=(f.kpkgs||"").trim().split(/\s+/).filter(Boolean);
+   var held=(f.held||"").trim().split(/\s+/).filter(Boolean);
+   if(!want.length) return bd("No kernel packages found","dpkg -l | grep -E 'u-boot|linux-image|linux-dtb'");
+   var miss=want.filter(function(p){return held.indexOf(p)<0;});
+   return miss.length?bd("Kernel packages NOT held: "+miss.join(" "),
+     "apt-mark hold "+miss.join(" ")+" — without this an apt upgrade breaks SPI. Most common cause of a working build failing later.")
+     :ok("All kernel packages held",want.join(" ")); }},
+ {id:"aptupg",run:function(f){ if(f.aptupg===undefined||f.installed!=="yes") return null;
+   return f.aptupg==="0"?ok("apt-get upgrade neutralised in install.sh")
+     :bd("apt-get upgrade is ACTIVE in install.sh","Comment it out before re-running install.sh."); }},
+ {id:"overlay",run:function(f){ if(f.overlays===undefined) return null;
+   return /spi5-m1/.test(f.overlays||"")?ok("spi5-m1 overlay configured",f.overlays)
+     :bd("spi5-m1 missing from /boot/armbianEnv.txt",(f.overlays||"no overlays= line")+" — add it and reboot."); }},
+ {id:"spidev",run:function(f){ if(f.spidev===undefined) return null;
+   var d=(f.spidev||"").trim();
+   if(/\/dev\/spidev5\.0/.test(d)) return ok("Concentrator bus present","/dev/spidev5.0");
+   if(d) return wn("/dev/spidev5.0 absent, other buses present",d,"Put one of these in Advanced on step 2.");
+   return bd("No /dev/spidev* devices at all","The overlay didn't load."); }},
+ {id:"installed",run:function(f){ if(f.installed===undefined) return null;
+   return f.installed==="yes"?ok("Meshpoint installed"):bd("Meshpoint not installed","Run stage 2."); }},
+ {id:"dialout",run:function(f){ if(f.dialout===undefined) return null;
+   if(!f.dialout) return wn("meshpoint user doesn't exist yet","","Created by install.sh.");
+   return /\bdialout\b/.test(f.dialout)?ok("Service user is in dialout",f.dialout)
+     :bd("meshpoint user NOT in dialout","usermod -aG dialout meshpoint"); }},
+ {id:"dropin",run:function(f){ if(f.dropin===undefined) return null;
+   return f.dropin==="yes"?ok("systemd drop-in present"):bd("No systemd drop-in","Run stage 3."); }},
+ {id:"region",run:function(f,reg){ if(f.region===undefined) return null;
+   if(!f.region) return wn("No region in local.yaml","","Should read "+reg.mp+" for "+reg.full+".");
+   var m=(f.region.match(/region:"?([A-Z_0-9]+)"?/i)||[])[1]||"";
+   return m===reg.mp?ok("Region is "+reg.mp+" — correct for "+reg.full)
+     :bd("Region is "+m+", expected "+reg.mp,"You selected "+reg.full+" on step 1. Fix radio.region, or change the region if the device is elsewhere."); }},
+ {id:"duty",run:function(f,reg){ if(f.region===undefined) return null;
+   if(!reg.verified) return wn("Duty cycle not checked for "+reg.full,"","No verified limits for this country — confirm with your regulator.");
+   var duty=(f.duty||"").replace(/[^0-9.]/g,"");
+   var fnum=parseFloat((f.freq||"").replace(/[^0-9.]/g,""));
+   var pinned=!isNaN(fnum);
+   if(reg.rule!=="erp") return pinned
+     ?wn("Frequency pinned to "+fnum+" MHz","","No duty cycle limit under "+reg.authority+" — fine as long as it's inside "+reg.band+".")
+     :ok("No duty cycle limit under "+reg.authority);
+   var isTen=(duty===String(reg.duty)||duty===reg.duty+".0");
+   var inSub=pinned&&fnum>=reg.subMin&&fnum<=reg.subMax;
+   if(pinned&&isTen) return inSub?ok("Duty cycle "+reg.duty+"% with frequency inside "+reg.subBand,fnum+" MHz — lawful")
+     :bd("Duty cycle "+reg.duty+"% at a pinned "+fnum+" MHz",
+       reg.duty+"% is only lawful in "+reg.subBand+". Unset radio.frequency_mhz, or drop the duty cycle to 1.0. As configured this is outside "+reg.authority+".");
+   if(pinned) return wn("Frequency pinned to "+fnum+" MHz","","If that's inside 868.0–868.6, the lawful duty cycle is 1%.");
+   if(!duty) return wn("Duty cycle unset — Meshpoint will use 1%","",
+     reg.authority+" permits "+reg.duty+"% at "+reg.freq+" MHz. Set max_duty_cycle_percent: "+reg.duty+".0 for your full lawful airtime.");
+   if(isTen) return ok("Duty cycle "+reg.duty+"% — lawful here");
+   return wn("Duty cycle set to "+duty+"%","",reg.duty+".0 is the maximum here."); }},
+ {id:"txdbm",run:function(f,reg){ if(!f.txdbm) return null;
+   var v=parseInt((f.txdbm||"").replace(/[^0-9]/g,""),10); if(isNaN(v)) return null;
+   if(!reg.verified) return wn("TX power "+v+" dBm","","Limits unverified for "+reg.full+".");
+   var allowed=txNow();
+   if(v>TX_MAX) return bd("TX power "+v+" dBm exceeds the SX1302's "+TX_MAX+" dBm ceiling","Lower transmit.tx_power_dbm.");
+   return v<=allowed?ok("TX power "+v+" dBm","within "+allowed+" dBm for a "+state.ant+" dBi antenna")
+     :bd("TX power "+v+" dBm above the "+allowed+" dBm allowed for a "+state.ant+" dBi antenna",
+       "Lower it to "+allowed+", or correct the antenna gain on step 2."); }},
+ {id:"spipath",run:function(f){ if(!f.spipath) return null;
+   var p=(f.spipath||"").split(":").pop().replace(/["']/g,""); if(!p) return null;
+   return (f.spidev||"").indexOf(p)>=0?ok("Configured SPI path exists",p)
+     :bd("Configured SPI path doesn't exist: "+p,"Present: "+(f.spidev||"none")); }},
+ {id:"token",run:function(f){ if(f.token===undefined) return null;
+   return f.token==="set"?ok("Meshradar token present")
+     :bd("upstream.auth_token missing","Meshpoint won't start without it, even offline."); }},
+ {id:"service",run:function(f){ if(f.service===undefined) return null;
+   return f.service==="active"?ok("Service is active")
+     :bd("Service is "+(f.service||"not installed"),"journalctl -u meshpoint -n 80 --no-pager"); }},
+ {id:"chip",run:function(f){ if(f.chip===undefined) return null;
+   if(f.chip==="0x10") return ok("SX1302 responding — 0x10");
+   if(f.chip==="0x12") return ok("SX1303 responding — 0x12");
+   if(f.chip==="0x00") return bd("Chip version 0x00 — radio not responding",
+     "In order: kernel packages still held? drop-in GPIO sequence present? full power-cycle 10s+ with antenna attached? On a G285 the GPIO pins are likely wrong.");
+   return wn("No chip version in recent logs","","journalctl -u meshpoint -f"); }},
+ {id:"rx",run:function(f){ if(f.rx===undefined) return null;
+   var n=parseInt(f.rx,10)||0;
+   return n>0?ok("Receiving packets",n+" lgw_receive lines")
+     :wn("No RX activity","","Normal on a quiet mesh. Check the antenna and region."); }},
+ {id:"err",run:function(f){ if(f.err===undefined) return null;
+   var n=parseInt(f.err,10)||0;
+   return n>0?bd(n+" permission/corruption errors in the journal",
+     "Check meshpoint is in dialout. 'null bytes' or 'corrupt' means a bad write — power event or failing card.")
+     :ok("No permission or corruption errors"); }}
+];
+
+// ---------------------------------------------------------------- steps
+function missing(){
+  var m=[];
+  if(!state.lat||!state.lon) m.push("coordinates");
+  if(!state.key) m.push("a Meshradar key");
+  return m;
+}
+
+function stepSetup(c){
+  c.appendChild(el("h1",null,"Let's set it up"));
+  c.appendChild(el("p","lead","I've guessed what I can. Check these look right — everything after this is generated for you."));
+
+  if(DETECTED.os||DETECTED.region){
+    var bits=[];
+    if(DETECTED.region) bits.push("<b>"+esc(DETECTED.region)+"</b> from your timezone ("+esc(DETECTED.tz)+")");
+    if(DETECTED.os) bits.push("<b>"+esc(DETECTED.os)+"</b> from your browser");
+    c.appendChild(el("div","note","<b>Filled in automatically</b>Detected "+bits.join(" and ")+
+      ". Change either below if it's wrong — the region decides your legal transmit power, so it's worth a glance."));
+  }
+
+  c.appendChild(el("h3",null,"Where will it run?"));
+  c.appendChild(chips(Object.keys(REGIONS).map(function(k){
+    return {k:k,label:REGIONS[k].label,sub:REGIONS[k].verified?null:"limits unverified"};
+  }),state.region,function(k){ state.region=k; save(); render(); }));
+  var reg=R();
+  if(!reg.verified) c.appendChild(el("div","note warn",
+    "<b>I don't have verified limits for "+esc(reg.full)+"</b>The band and frequency will be set correctly ("+esc(reg.band)+"), but no power or duty cycle figures are quoted — check your regulator before transmitting."));
+
+  c.appendChild(el("h3",null,"Setting up from which computer?"));
+  c.appendChild(chips(Object.keys(OSES).map(function(k){return {k:k,label:OSES[k].label};}),
+    state.os,function(k){ state.os=k; save(); render(); }));
+
+  c.appendChild(el("h3",null,"Which Bobcat model?"));
+  c.appendChild(chips(Object.keys(MODELS).map(function(k){
+    return {k:k,label:MODELS[k].label,sub:MODELS[k].sub};
+  }),state.model,function(k){ state.model=k; save(); render(); }));
+  var m=M();
+  if(m.tone) c.appendChild(el("div","note "+m.tone,m.note));
+  else c.appendChild(el("p","mut",m.note));
+}
+
+function stepDetails(c){
+  var reg=R(), tx=txNow();
+  c.appendChild(el("h1",null,"A few details"));
+  c.appendChild(el("p","lead","Used to work out your legal transmit power and write the config."));
+
+  c.appendChild(el("h3",null,"Antenna"));
+  var sel=document.createElement("select"); sel.id="ant";
+  [[3,"3 dBi — bundled / indoor"],[5,"5 dBi — small omni"],[6,"6 dBi — rooftop"],
+   [8,"8 dBi — rooftop, high"],[10,"10 dBi — tower"],[12,"12 dBi — tower, max"]].forEach(function(o){
+    var op=document.createElement("option"); op.value=o[0]; op.textContent=o[1];
+    if(String(o[0])===String(state.ant)) op.selected=true; sel.appendChild(op);
+  });
+  sel.onchange=function(){ state.ant=sel.value; save(); render(); };
+  var fg=el("div","fields"); fg.appendChild(field("ant","Gain",sel,"On the antenna or its listing."));
+  var cab=document.createElement("input"); cab.type="number"; cab.id="cable"; cab.value=state.cable;
+  cab.min=0; cab.max=20; cab.step=0.5;
+  cab.oninput=function(){ state.cable=cab.value; save(); renderPowerStrip(); };
+  fg.appendChild(field("cable",'Cable loss <span class="opt">dB, optional</span>',cab,"~1.5 dB per 10 m of LMR-400."));
+  c.appendChild(fg);
+
+  var ps=el("div"); ps.id="powerStrip"; c.appendChild(ps);
+
+  c.appendChild(el("h3",null,"Location and identity"));
+  var f2=el("div","fields");
+
+  var co=textInput("coords",(state.lat&&state.lon)?(state.lat+", "+state.lon):"","51.5074, -0.1278");
+  co.oninput=function(){
+    var p=parseCoords(co.value);
+    if(p){ state.lat=p.lat; state.lon=p.lon; co.classList.remove("bad"); }
+    else { state.lat=""; state.lon=""; if(co.value.trim()) co.classList.add("bad"); else co.classList.remove("bad"); }
+    save(); renderNav();
+  };
+  var coWrap=el("div");
+  coWrap.appendChild(co);
+  var locRow=el("div","locrow");
+  var locBtn=el("button","mini","Use my location"); locBtn.type="button";
+  var locMsg=el("span","locmsg","");
+  locRow.appendChild(locBtn); locRow.appendChild(locMsg);
+  coWrap.appendChild(locRow);
+  locBtn.onclick=function(){ findLocation(locBtn,locMsg,co); };
+  f2.appendChild(field("coords","Coordinates",coWrap,
+    "Where the <b>Bobcat</b> will live — not necessarily where you are now."));
+  var nm=textInput("name",state.name); nm.maxLength=40;
+  nm.oninput=function(){ state.name=nm.value; save(); };
+  f2.appendChild(field("name","Device name",nm));
+  var kk=textInput("key",state.key,"paste your key");
+  kk.oninput=function(){ state.key=kk.value; save(); renderNav(); };
+  f2.appendChild(field("key","Meshradar key",kk,'Free at <a href="https://meshradar.io" target="_blank" rel="noopener">meshradar.io</a>. Needed even offline.'));
+  var ipf=textInput("ip",state.ip,"192.168.1.42");
+  ipf.oninput=function(){ state.ip=ipf.value; save(); };
+  f2.appendChild(field("ip",'Bobcat IP <span class="opt">if known</span>',ipf,"Fills into the commands."));
+  c.appendChild(f2);
+
+  var ck=el("div","check");
+  var cb=document.createElement("input"); cb.type="checkbox"; cb.id="tx"; cb.checked=state.tx;
+  cb.onchange=function(){ state.tx=cb.checked; save(); render(); };
+  var lb=el("label",null,"<b>Enable transmit</b> — send as well as listen. Only if the antenna is attached.");
+  lb.setAttribute("for","tx"); ck.appendChild(cb); ck.appendChild(lb); c.appendChild(ck);
+
+  var ck2=el("div","check");
+  var cb2=document.createElement("input"); cb2.type="checkbox"; cb2.id="offline"; cb2.checked=state.offline;
+  cb2.onchange=function(){ state.offline=cb2.checked; save(); };
+  var lb2=el("label",null,"<b>Run offline</b> — dashboard works, nothing sent to the cloud.");
+  lb2.setAttribute("for","offline"); ck2.appendChild(cb2); ck2.appendChild(lb2); c.appendChild(ck2);
+
+  var adv=el("details");
+  adv.appendChild(el("summary",null,"Advanced: GPIO / SPI overrides"));
+  var ab=el("div","exp");
+  ab.appendChild(el("p","mut","Only if the radio doesn't come up — usually a G285."));
+  var f3=el("div","fields");
+  [["rpin","Reset GPIO","149"],["ppin","PA GPIO","147"],["spi","SPI path","/dev/spidev5.0"]].forEach(function(o){
+    var i=textInput(o[0],state[o[0]],o[2]);
+    i.oninput=(function(key,inp){return function(){ state[key]=inp.value; save(); };})(o[0],i);
+    f3.appendChild(field(o[0],o[1],i));
+  });
+  ab.appendChild(f3); adv.appendChild(ab); c.appendChild(adv);
+
+  renderPowerStrip();
+}
+
+function renderPowerStrip(){
+  var ps=$("#powerStrip"); if(!ps) return;
+  ps.innerHTML="";
+  var reg=R(), tx=txNow(), a=parseFloat(state.ant)||3, cl=parseFloat(state.cable)||0;
+  if(tx===null){
+    ps.appendChild(el("div","note warn","<b>No power figure for "+esc(reg.full)+"</b>The config will leave transmit power at Meshpoint's default — set it yourself once you've checked your regulator."));
+    return;
+  }
+  var strip=el("div","power");
+  strip.appendChild(el("span","big",tx+" dBm"));
+  strip.appendChild(el("span","lbl","maximum transmit power for a "+a+" dBi antenna"+(cl?(" with "+cl+" dB cable loss"):"")+
+    " in "+esc(reg.label)));
+  ps.appendChild(strip);
+
+  var why;
+  if(reg.rule==="erp"){
+    why="<p>"+esc(reg.authority)+" limits <b>e.r.p.</b> — radiated power, which includes your antenna's gain. The number in the Meshpoint dashboard is <b>conducted</b> power at the antenna socket, so gain has to be subtracted from it.</p>"+
+      "<p><code>"+reg.limit+" dBm limit − ("+a+" dBi − 2.15) "+(cl?("+ "+cl+" dB cable "):"")+"= "+tx+" dBm</code></p>"+
+      "<p>Duty cycle is capped at "+reg.duty+"% at the default "+reg.freq+" MHz. Meshpoint would otherwise use 1%, which is the figure for a different sub-band — the generated config corrects that.</p>";
+  } else {
+    var over=Math.max(0,(a-cl)-reg.freeGain);
+    why="<p>"+esc(reg.authority)+" allows <b>"+reg.limit+" dBm conducted</b> with antennas up to "+reg.freeGain+" dBi. Above that you subtract the excess gain dB-for-dB.</p>"+
+      "<p><code>"+(a-cl).toFixed(1)+" dBi effective − "+reg.freeGain+" dBi = "+over.toFixed(1)+" dB over → "+(reg.limit-over).toFixed(0)+" dBm</code>"+
+      (tx===TX_MAX?", capped at "+TX_MAX+" dBm by the SX1302 itself":"")+"</p>"+
+      "<p>No duty cycle limit applies.</p>";
+  }
+  ps.appendChild(expander("Why this number?",why));
+}
+
+function stepFlash(c){
+  var m=M(), reg=R();
+  c.appendChild(el("h1",null,"Write the SD card"));
+  c.appendChild(el("p","lead","The one step a web page can't do for you."));
+
+  if(state.model==="G280"){
+    c.appendChild(el("div","note bad","<b>No image exists for the G280</b>Nothing to write yet. Watch the <a href='"+REL+"' target='_blank' rel='noopener'>releases page</a>."));
+    return;
+  }
+  var img=m.img||MODELS.G295.img, raw=img.replace(/\.xz$/,"");
+
+  c.appendChild(el("p",null,"1. Download <code>"+esc(img)+"</code> from the <a href='"+REL+"' target='_blank' rel='noopener'>releases page</a>."));
+  c.appendChild(el("p",null,"2. Write it with <a href='https://etcher.balena.io' target='_blank' rel='noopener'>balenaEtcher</a>"+
+    (state.os==="win"?" or <a href='https://rufus.ie' target='_blank' rel='noopener'>Rufus</a>":"")+
+    " — takes the <code>.img.xz</code> as-is and won't let you pick your system disk."));
+
+  if(state.os!=="win"){
+    var e=el("details"); e.appendChild(el("summary",null,"Or use the terminal"));
+    var b=el("div","exp");
+    b.appendChild(block(state.os==="mac"
+      ? "diskutil list external physical    # find your card\nxz -d "+img+"\ndiskutil unmountDisk /dev/diskX\nsudo dd if="+raw+" of=/dev/rdiskX bs=4m status=progress\nsync && diskutil eject /dev/diskX"
+      : "lsblk -dpno NAME,SIZE,TRAN,MODEL   # find your card\nxz -d "+img+"\nsudo umount /dev/sdX* 2>/dev/null\nsudo dd if="+raw+" of=/dev/sdX bs=4M status=progress conv=fsync\nsync"));
+    b.appendChild(el("p","mut","Check the device name twice — dd erases the wrong disk just as happily as the right one."));
+    e.appendChild(b); c.appendChild(e);
+  }
+
+  c.appendChild(el("div","note warn","<b>Attach the antenna before powering on</b>Transmitting into an open socket damages the radio."));
+
+  c.appendChild(el("h3",null,"3. Then, at the device"));
+  if((m.mode||"emmc")==="emmc"){
+    c.appendChild(el("ol",null,"<li>Power off, insert the card, power on</li>"+
+      "<li><b>Wait up to 10 minutes — don't cut power.</b> The LED flashes when it's done</li>"+
+      "<li>Power off, <b>remove the card</b>, power on again</li>"));
+    c.appendChild(el("p","mut","It now boots from internal storage. First boot takes a few minutes."));
+  } else {
+    c.appendChild(el("ol",null,"<li>Power off, insert the card, power on</li>"+
+      "<li>The card <b>stays in permanently</b> — it boots from it every time</li>"));
+    c.appendChild(el("p","mut","Nothing is written to internal storage. Pull the card to go back to stock."));
+  }
+}
+
+function stepCommands(c){
+  c.appendChild(el("h1",null,"Three commands"));
+  c.appendChild(el("p","lead","Paste each into the Bobcat, as root. The first two reboot when they finish — wait, reconnect, carry on."));
+
+  if(state.model==="G280"){ c.appendChild(el("div","note bad","Not applicable to the G280.")); return; }
+  var miss=missing();
+  if(miss.length){
+    c.appendChild(el("div","note warn","<b>Go back to step 2 first</b>Still need "+miss.join(" and ")+"."));
+    return;
+  }
+
+  c.appendChild(el("h3",null,"Connect to it"));
+  c.appendChild(el("p","mut","Find its address in your router's client list, or run <code>arp -a</code>."));
+  c.appendChild(block("ssh root@"+(state.ip||"BOBCAT_IP")));
+  c.appendChild(el("p","mut","Password is <code>1234</code> the first time. You'll be asked to change it — do."));
+
+  c.appendChild(el("h3",null,"Then these, in order"));
+  STAGES.forEach(function(s,i){
+    var d=el("details","stg"); if(i===0) d.open=true;
+    var sm=el("summary"); sm.appendChild(el("span","n",String(i+1)));
+    sm.appendChild(el("span",null,esc(s.t))); d.appendChild(sm);
+    var b=el("div","body");
+    b.appendChild(block(s.cmd()));
+    if(s.note) b.appendChild(el("p","mut",s.note));
+    d.appendChild(b); c.appendChild(d);
+  });
+}
+
+function stepFinish(c){
+  var reg=R(), tx=txNow();
+  c.appendChild(el("h1",null,"You're done"));
+  c.appendChild(el("p","lead","Open the dashboard and set an admin password at <code>/setup</code>."));
+  c.appendChild(block("http://"+(state.ip||"BOBCAT_IP")+":8080"));
+
+  c.appendChild(el("h3",null,"What you configured"));
+  var g=el("div","sumgrid");
+  function s(k,v){ g.appendChild(el("div",null,'<span class="k">'+k+'</span><b>'+esc(v)+'</b>')); }
+  s("Region",reg.mp+" · "+reg.freq+" MHz");
+  s("Transmit power",tx===null?"your choice":tx+" dBm");
+  s("Duty cycle",reg.verified?(reg.rule==="erp"?reg.duty+"%":"none required"):"check regulator");
+  s("Transmit",state.tx?"enabled":"receive only");
+  c.appendChild(g);
+
+  c.appendChild(el("h3",null,"Worth checking"));
+  var ol=el("ol","steps");
+  [["chip","Chip version reads 0x10 in the logs"],
+   ["dash","Dashboard opens and password is set"],
+   ["region","Radio tab shows "+reg.mp],
+   ["test","A test message reaches another node"]].forEach(function(it){
+    var done=!!state.steps[it[0]], li=el("li",done?"done":"");
+    var cb=document.createElement("input"); cb.type="checkbox"; cb.checked=done;
+    cb.onchange=(function(k,box){return function(){ state.steps[k]=box.checked; save(); render(); };})(it[0],cb);
+    li.appendChild(cb); li.appendChild(el("span",null,it[1])); ol.appendChild(li);
+  });
+  c.appendChild(ol);
+  c.appendChild(el("p","mut","Something not right? Open <b>Help &amp; diagnostics</b> at the top."));
+}
+
+// ---------------------------------------------------------------- help view
+function renderHelp(){
+  var h=$("#help"); h.innerHTML="";
+  var c=el("div","card");
+
+  c.appendChild(el("h1",null,"Help & diagnostics"));
+  c.appendChild(el("p","lead","Paste one command into the Bobcat and this works out what's wrong."));
+
+  var sec=el("div","helpsec");
+  sec.appendChild(el("h3",null,"Automatic check"));
+  sec.appendChild(el("p","mut","Read-only — changes nothing. Paste the output back below."));
+  sec.appendChild(block(diagCmd()));
+  var ta=document.createElement("textarea"); ta.id="docIn"; ta.rows=4;
+  ta.placeholder="Paste the output here…"; ta.spellcheck=false;
+  sec.appendChild(ta);
+  var row=el("div"); row.style.cssText="margin-top:10px;display:flex;gap:9px";
+  var go=el("button","btn","Analyse"); go.type="button";
+  go.onclick=function(){ runDoctor(ta.value); };
+  var cl=el("button","btn sec","Clear"); cl.type="button";
+  cl.onclick=function(){ ta.value=""; $("#docOut").innerHTML=""; };
+  row.appendChild(go); row.appendChild(cl); sec.appendChild(row);
+  var out=el("div"); out.id="docOut"; out.style.marginTop="14px"; sec.appendChild(out);
+  c.appendChild(sec);
+
+  var sec2=el("div","helpsec");
+  sec2.appendChild(el("h3",null,"Common problems"));
+  TROUBLE.forEach(function(t){
+    var d=el("details","acc");
+    d.appendChild(el("summary",null,esc(t.q)));
+    d.appendChild(el("div","body",t.a));
+    sec2.appendChild(d);
+  });
+  c.appendChild(sec2);
+
+  var reg=R();
+  var sec3=el("div","helpsec");
+  sec3.appendChild(el("h3",null,"Power limits · "+esc(reg.full)));
+  if(!reg.verified){
+    sec3.appendChild(el("div","note warn","<b>Not verified</b>Meshpoint will be set to <code>"+esc(reg.mp)+"</code> ("+esc(reg.band)+"), which is the right band. Power and duty cycle are yours to confirm with your regulator."));
+  } else {
+    sec3.appendChild(el("p",null,(reg.rule==="erp"
+      ? "The "+reg.subBand+" sub-band allows <b>500 mW e.r.p. (27 dBm)</b> with a <b>≤"+reg.duty+"% duty cycle</b>. Meshtastic's default of "+reg.freq+" MHz sits inside it."
+      : "902–928 MHz allows up to <b>1 W (30 dBm) conducted</b>, antennas to 6 dBi free, dB-for-dB reduction above that. <b>No duty cycle limit.</b>")+
+      ' <span class="mut">Source: <a href="'+reg.url+'" target="_blank" rel="noopener">'+esc(reg.authority)+'</a>.</span>'));
+    var t=el("table");
+    t.innerHTML="<thead><tr><th>Antenna</th><th>Max transmit power</th></tr></thead>";
+    var tb=el("tbody");
+    [3,5,6,8,10,12].forEach(function(g){
+      var tr=el("tr"); if(String(g)===String(state.ant)) tr.className="hl";
+      tr.innerHTML="<td>"+g+" dBi</td><td>"+maxConducted(reg,g,0)+" dBm</td>";
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb); sec3.appendChild(t);
+    if(reg.rule==="erp") sec3.appendChild(el("p","mut","The commonly quoted \"14 dBm / 1%\" belongs to the 868.0–868.6 sub-band, not this one. 868 MHz isn't an amateur allocation either, so a licence grants nothing extra."));
+  }
+  c.appendChild(sec3);
+
+  var back=el("button","btn","Back to setup"); back.type="button";
+  back.onclick=function(){ state.view="wizard"; save(); render(); window.scrollTo(0,0); };
+  c.appendChild(back);
+  h.appendChild(c);
+}
+
+/* Turn the raw facts into "here's what to do next", so the user doesn't have
+   to work out which stage they're on from a list of check results. */
+function nextAction(f){
+  var held=(f.held||"").trim().split(/\s+/).filter(Boolean);
+  var want=(f.kpkgs||"").trim().split(/\s+/).filter(Boolean);
+  var holdsOk = want.length && want.every(function(p){return held.indexOf(p)>=0;});
+  var spiOk = /\/dev\/spidev5\.0/.test(f.spidev||"");
+  var overlayOk = /spi5-m1/.test(f.overlays||"");
+
+  if(!holdsOk || !overlayOk)
+    return {tone:"warn",title:"Next: run stage 1",
+      body:"The kernel isn't pinned yet"+(overlayOk?"":" and the SPI overlay isn't set")+
+           ". Go back to step 4 and paste stage 1."};
+  if(!spiOk)
+    return {tone:"warn",title:"Stage 1 is done — has it rebooted?",
+      body:"Packages are held and the overlay is set, but <code>/dev/spidev5.0</code> hasn't appeared. "+
+           "That's exactly what you'd expect if it hasn't restarted yet. Reboot, reconnect, and check again. "+
+           "If it <i>has</i> rebooted and the bus still isn't there, see <i>/dev/spidev5.0 never appears</i> below."};
+  if(f.installed!=="yes")
+    return {tone:"warn",title:"Next: run stage 2",
+      body:"SPI is up and the kernel is pinned. Meshpoint isn't installed yet — paste stage 2."};
+  if(f.dropin!=="yes" || f.token!=="set")
+    return {tone:"warn",title:"Stage 2 didn't finish",
+      body:"Meshpoint is cloned but "+(f.dropin!=="yes"?"the systemd drop-in is missing":"there's no Meshradar token")+
+           ". Re-paste stage 2 — it's safe to run again."};
+  if(f.service!=="active")
+    return {tone:"bad",title:"Everything's in place but the service isn't running",
+      body:"Run <code>journalctl -u meshpoint -n 80 --no-pager</code> to see why."};
+  if(f.chip==="0x00")
+    return {tone:"bad",title:"Service is up but the radio isn't answering",
+      body:"This is the classic one. Full power-cycle first — unplug for 10+ seconds with the antenna attached. "+
+           "If that doesn't do it, see <i>Chip version 0x00</i> below."};
+  if(f.chip==="0x10"||f.chip==="0x12")
+    return {tone:"good",title:"Build is complete and the radio is live",
+      body:"Nothing left to run. Anything below is fine-tuning."};
+  return null;
+}
+
+function runDoctor(raw){
+  var out=$("#docOut"); out.innerHTML="";
+  if(!raw||!raw.trim()){ out.innerHTML='<div class="note warn">Nothing pasted yet.</div>'; return; }
+  var facts={},n=0;
+  raw.split(/\r?\n/).forEach(function(line){
+    var m=line.match(/MPDOC\|([a-z]+)\|(.*)$/i);
+    if(m){ facts[m[1].toLowerCase()]=m[2].trim(); n++; }
+  });
+  if(!n){ out.innerHTML='<div class="note bad"><b>Couldn\'t read that</b>Expected lines starting <code>MPDOC|</code>. Copy everything the command printed — if it printed nothing, you may not have been root.</div>'; return; }
+  var reg=R(),res=[];
+  RULES.forEach(function(r){ try{ var v=r.run(facts,reg); if(v) res.push(v); }catch(e){} });
+  var tl={pass:0,warn:0,fail:0}; res.forEach(function(r){ tl[r.status]++; });
+  var t=el("div","tally");
+  t.innerHTML='<div style="background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)">'+tl.pass+' ok</div>'+
+    '<div style="background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)">'+tl.warn+' warnings</div>'+
+    '<div style="background:color-mix(in srgb,var(--fail) 15%,transparent);color:var(--fail)">'+tl.fail+' failures</div>';
+  out.appendChild(t);
+
+  // Work out where they actually are, and say what to do next.
+  var next=nextAction(facts);
+  if(next) out.appendChild(el("div","note "+next.tone,"<b>"+esc(next.title)+"</b>"+next.body));
+
+  if(!tl.fail&&!tl.warn) out.appendChild(el("div","note good","<b>All clear</b>If something still isn't right, it's more likely RF than configuration."));
+  else if(tl.fail) out.appendChild(el("div","note bad","<b>Fix the failures first</b>They're in build order — an early one often causes the later ones."));
+  var order={fail:0,warn:1,pass:2};
+  res.sort(function(a,b){return order[a.status]-order[b.status];}).forEach(function(c2){
+    var row=el("div","drow");
+    row.appendChild(el("span","badge "+c2.status,c2.status.toUpperCase()));
+    var d=el("div","dtext");
+    d.appendChild(el("div",null,esc(c2.label)));
+    if(c2.detail) d.appendChild(el("div","dd",esc(c2.detail)));
+    if(c2.fix) d.appendChild(el("div","df","<b>Fix:</b> "+esc(c2.fix)));
+    row.appendChild(d); out.appendChild(row);
+  });
+}
+
+// ---------------------------------------------------------------- geolocation
+function findLocation(btn,msg,field){
+  function fail(text,cls){
+    btn.disabled=false; btn.textContent="Use my location";
+    msg.className="locmsg "+(cls||"err"); msg.innerHTML=text;
+  }
+  if(!navigator.geolocation){
+    fail("This browser has no location support — paste from Google Maps instead."); return;
+  }
+  btn.disabled=true; btn.textContent="Locating…";
+  msg.className="locmsg"; msg.textContent="Asking your browser…";
+
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var la=pos.coords.latitude.toFixed(6), lo=pos.coords.longitude.toFixed(6);
+    state.lat=la; state.lon=lo;
+    field.value=la+", "+lo; field.classList.remove("bad");
+
+    // Altitude comes back on devices with real GPS; usually null on laptops.
+    var extra="";
+    if(pos.coords.altitude!==null && !isNaN(pos.coords.altitude)){
+      state.alt=String(Math.round(pos.coords.altitude));
+      extra=", altitude "+state.alt+" m";
+    }
+    var acc=pos.coords.accuracy;
+    var accTxt = acc ? ("accurate to about "+(acc<1000?Math.round(acc)+" m":(acc/1000).toFixed(1)+" km")) : "";
+    btn.disabled=false; btn.textContent="Use my location";
+    msg.className="locmsg ok";
+    msg.textContent="Found you — "+accTxt+extra+
+      (acc && acc>500 ? ". That's rough; fine for a map pin, but edit it if you want precision." : ".");
+    save(); renderNav();
+  },function(err){
+    // 1 PERMISSION_DENIED, 2 POSITION_UNAVAILABLE, 3 TIMEOUT
+    if(err.code===1){
+      fail("Permission denied. Allow location for this page in your browser, or paste from Google Maps.");
+    } else if(err.code===3){
+      fail("Timed out. Try again, or paste from Google Maps.");
+    } else if(location.protocol==="file:"){
+      fail("Browsers block location on local files. It works when this page is hosted — "+
+           "meanwhile, right-click your spot in <a href='https://www.google.com/maps' target='_blank' rel='noopener'>Google Maps</a> and click the numbers to copy them.");
+    } else {
+      fail("Couldn't get a position. Paste from Google Maps instead.");
+    }
+  },{enableHighAccuracy:true,timeout:10000,maximumAge:0});
+}
+
+/* ---- first-run detection: OS from the browser, country from the timezone ---
+   Both are defaults the user can override — the region chip stays visible on
+   step 1 precisely because getting it wrong has legal consequences.        */
+var TZ_REGION={
+  "Europe/London":"UK","Europe/Belfast":"UK","Europe/Guernsey":"UK","Europe/Jersey":"UK","Europe/Isle_of_Man":"UK",
+  "Europe/Dublin":"EU","Europe/Paris":"EU","Europe/Berlin":"EU","Europe/Madrid":"EU","Europe/Rome":"EU",
+  "Europe/Amsterdam":"EU","Europe/Brussels":"EU","Europe/Vienna":"EU","Europe/Prague":"EU","Europe/Warsaw":"EU",
+  "Europe/Stockholm":"EU","Europe/Oslo":"EU","Europe/Copenhagen":"EU","Europe/Helsinki":"EU","Europe/Lisbon":"EU",
+  "Europe/Athens":"EU","Europe/Budapest":"EU","Europe/Bucharest":"EU","Europe/Sofia":"EU","Europe/Zagreb":"EU",
+  "Europe/Bratislava":"EU","Europe/Ljubljana":"EU","Europe/Vilnius":"EU","Europe/Riga":"EU","Europe/Tallinn":"EU",
+  "Europe/Luxembourg":"EU","Europe/Malta":"EU","Europe/Nicosia":"EU","Europe/Zurich":"EU","Europe/Reykjavik":"EU",
+  "America/New_York":"US","America/Chicago":"US","America/Denver":"US","America/Los_Angeles":"US",
+  "America/Phoenix":"US","America/Detroit":"US","America/Anchorage":"US","America/Boise":"US",
+  "America/Indiana/Indianapolis":"US","America/Kentucky/Louisville":"US","Pacific/Honolulu":"US",
+  "Australia/Sydney":"ANZ","Australia/Melbourne":"ANZ","Australia/Brisbane":"ANZ","Australia/Perth":"ANZ",
+  "Australia/Adelaide":"ANZ","Australia/Hobart":"ANZ","Australia/Darwin":"ANZ","Pacific/Auckland":"ANZ",
+  "Asia/Kolkata":"IN","Asia/Calcutta":"IN","Asia/Seoul":"KR","Asia/Singapore":"SG"
+};
+function detectDefaults(){
+  var found={};
+  try{
+    var ua=(navigator.userAgent||"")+" "+(navigator.platform||"");
+    if(/Mac|iPhone|iPad/i.test(ua)) { state.os="mac"; found.os="macOS"; }
+    else if(/Win/i.test(ua))        { state.os="win"; found.os="Windows"; }
+    else if(/Linux|X11|Android/i.test(ua)) { state.os="linux"; found.os="Linux"; }
+  }catch(e){}
+  try{
+    var tz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if(tz && TZ_REGION[tz]){ state.region=TZ_REGION[tz]; found.region=REGIONS[state.region].full; found.tz=tz; }
+  }catch(e){}
+  return found;
+}
+
+// ---------------------------------------------------------------- shell
+function parseCoords(v){
+  var m=String(v).match(/(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)/); if(!m) return null;
+  var la=parseFloat(m[1]),lo=parseFloat(m[2]);
+  if(la<-90||la>90||lo<-180||lo>180) return null;
+  return {lat:m[1],lon:m[2]};
+}
+function renderDots(){
+  var d=$("#dots"); d.innerHTML="";
+  if(state.view!=="wizard"){ d.classList.add("hidden"); return; }
+  d.classList.remove("hidden");
+  STEPS.forEach(function(lbl,i){
+    var n=i+1;
+    var b=el("div","dot"+(n===state.step?" cur":(n<state.step?" done":"")));
+    b.title=lbl;
+    b.onclick=function(){ state.step=n; save(); render(); window.scrollTo(0,0); };
+    d.appendChild(b);
+  });
+}
+function renderNav(){
+  var nav=$("#navBar"); if(!nav) return;
+  nav.innerHTML="";
+  if(state.step>1){
+    var back=el("button","btn sec","Back"); back.type="button";
+    back.onclick=function(){ state.step--; save(); render(); window.scrollTo(0,0); };
+    nav.appendChild(back);
+  }
+  nav.appendChild(el("div","sp"));
+  var miss=(state.step===2)?missing():[];
+  if(miss.length) nav.appendChild(el("span","navnote","Need "+miss.join(" and ")));
+  if(state.step<STEPS.length){
+    var next=el("button","btn",state.step===1?"Start":"Next"); next.type="button";
+    next.onclick=function(){ state.step++; save(); render(); window.scrollTo(0,0); };
+    nav.appendChild(next);
+  }
+}
+function render(){
+  renderDots();
+  var w=$("#wizard"), h=$("#help");
+  if(state.view==="help"){ w.classList.add("hidden"); h.classList.remove("hidden"); renderHelp();
+    $("#helpToggle").textContent="Back to setup"; return; }
+  w.classList.remove("hidden"); h.classList.add("hidden");
+  $("#helpToggle").textContent="Help & diagnostics";
+  w.innerHTML="";
+  var c=el("div","card");
+  ({1:stepSetup,2:stepDetails,3:stepFlash,4:stepCommands,5:stepFinish})[state.step](c);
+  var nav=el("div","nav"); nav.id="navBar"; c.appendChild(nav);
+  w.appendChild(c);
+  renderNav();
+}
+var DETECTED={};
+function init(){
+  var hadSaved = location.hash.length>3;
+  load();
+  // Only guess on a fresh visit — never override what the user already chose.
+  if(!hadSaved) DETECTED=detectDefaults();
+  $("#helpToggle").onclick=function(){
+    state.view = state.view==="help" ? "wizard" : "help";
+    save(); render(); window.scrollTo(0,0);
+  };
+  render();
+}
+if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
+})();
+</script>
+</body>
+</html>

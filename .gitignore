@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# scratch
+*.bak
+*.bak.*
+*.log
+tmp/
+
+# local configuration and credentials
+.env
+.env.*
+!.env.example
+credentials*
+secrets*
+*.key
+*.pem
+*.p12
+*.pfx
