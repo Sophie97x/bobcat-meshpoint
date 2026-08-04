@@ -1,4 +1,4 @@
-# Bobcat Miner 300 → Meshpoint: Build Plan (All Models)
+# Bobcat Miner 300 → Meshpoint: Complete Setup Guide
 
 **Goal:** Turn a retired Bobcat Miner 300 into a Meshpoint — an EU868 Meshtastic base station with an 8-channel SX1302 concentrator, browser dashboard, and native TX/RX. Optionally reports upstream to [Meshradar](https://meshradar.io).
 
@@ -7,7 +7,7 @@
 
 ---
 
-## How to use this plan
+## How to use this guide
 
 Everything except **Phase 1** is the same regardless of model. Phase 1 has four self-contained branches — read only the one matching your unit, then rejoin the common path at Phase 2.
 
@@ -19,7 +19,7 @@ Everything except **Phase 1** is the same regardless of model. Phase 1 has four 
 
 ## The scripted path
 
-**Start here: open `meshpoint-wizard.html`.** Double-click it — it runs in your browser, works offline, and nothing you type leaves the page. Pick your model, enter your antenna gain and coordinates, and it generates the exact commands to paste. It also computes your legal TX power live, keeps a progress checklist, and can diagnose a broken build.
+**Start here: open `index.html`.** Double-click it — it runs in your browser, works offline, and nothing you type leaves the page. Pick your model, enter your antenna gain and coordinates, and it generates the exact commands to paste. It also computes your legal TX power live, keeps a progress checklist, and can diagnose a broken build.
 
 Four scripts in `scripts/` do the actual work. **Read this section before using them** — one part genuinely can't be automated.
 
@@ -744,4 +744,4 @@ Pull the SD card and the unit is back to stock — you've lost nothing but time.
 - [Meshtastic — LoRa configuration (regions, duty cycle, power)](https://meshtastic.org/docs/configuration/radio/lora/)
 - [Meshtastic — Initial configuration](https://meshtastic.org/docs/getting-started/initial-config/)
 
-*Plan written 27 July 2026 against Meshpoint v0.7.7 and Bobcat-Armbian v26.02. Phases 2–9 are documented for G290/G295; see Appendix A for G285 caveats. RF limits per Ofcom IR 2030 for UK operation.*
+*Guide updated 4 August 2026. Phases 2–9 are documented for G290/G295; see Appendix A for G285 caveats. RF limits per Ofcom IR 2030 for UK operation.*

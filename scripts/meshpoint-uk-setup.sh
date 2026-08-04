@@ -8,7 +8,7 @@
 #  RUNS ON THE BOBCAT — not on your Mac.
 #  It cannot flash Armbian for you; see flash-sd.sh for that part.
 #
-#  It automates Phases 2-7 of BUILD-PLAN.md:
+#  It automates Phases 2-7 of GUIDE.md:
 #    2. Hold kernel/DTB/U-Boot packages (auto-detects real package names)
 #    3. Enable the spi5-m1 overlay, verify the concentrator bus appears
 #    4. Clone Meshpoint, neutralise apt-get upgrade, run install.sh
@@ -279,7 +279,7 @@ detect_hardware() {
     MODEL_FAMILY="285"
     warn "Model family: G285 — NOT validated with Meshpoint."
     warn "GPIO reset/PA pins below are G295 values and may be wrong for this board."
-    warn "If verification fails at the end, see Appendix A of BUILD-PLAN.md."
+    warn "If verification fails at the end, see Appendix A of GUIDE.md."
   else
     warn "Could not determine model family from software."
     warn "Proceeding with G295 defaults. Override with --reset-gpio / --pa-gpio"
@@ -715,7 +715,7 @@ case "$(stage)" in
     log ""
     log "Full health check any time:"
     log "  sudo $(dirname "$SELF")/meshpoint-doctor.sh"
-    log "Guided diagnosis (paste the JSON into meshpoint-wizard.html):"
+    log "Guided diagnosis (paste the JSON into the wizard Diagnose section):"
     log "  sudo $(dirname "$SELF")/meshpoint-doctor.sh --json"
     ;;
   done)

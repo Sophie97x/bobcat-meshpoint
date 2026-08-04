@@ -55,7 +55,7 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$(uname -s)" = "Darwin" ] || die "This helper is macOS-only (uses diskutil).
-     On Linux use dd directly — see Phase 1 of BUILD-PLAN.md."
+     On Linux use dd directly — see Phase 1 of GUIDE.md."
 
 case "$MODEL" in
   G295|G290) IMG="$IMG_29X"; MODE="emmc" ;;

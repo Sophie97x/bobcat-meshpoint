@@ -92,8 +92,8 @@ one built for the wrong band works in software but radiates poorly.
 
 ```
 index.html          the wizard — self-contained, open it directly
-BUILD-PLAN.md       the full manual runbook, all models, every phase
-BUILD-PLAN.pdf      printable version of the same
+GUIDE.md            the complete manual setup guide, all models, every phase
+output/pdf/GUIDE.pdf  printable version of the same
 scripts/            optional shell automation (superseded by the wizard)
   meshpoint-uk-setup.sh    resumable installer, runs on the Bobcat
   meshpoint-doctor.sh      diagnostics with a fix attached to each check

@@ -99,7 +99,7 @@ if echo "$UB" | grep -q '29x'; then
   report model pass "Model family: G290/G295 (29x)" "$UB"
 elif [ -n "$UB" ]; then
   report model warn "Model family is not the validated 29x series" "$UB" \
-    "GPIO 149/147 and spi5-m1 are G295 values. If the concentrator fails, see Appendix A of BUILD-PLAN.md."
+    "GPIO 149/147 and spi5-m1 are G295 values. If the concentrator fails, see Appendix A of GUIDE.md."
 else
   report model warn "No U-Boot package found" "" "Model family could not be determined."
 fi
@@ -355,7 +355,7 @@ if [ -f "$DROPIN" ]; then
   report dropin pass "Drop-in present" "$DROPIN"
   for needle in "ln -sf" "gpio" "chmod 660" "sudoers-meshpoint"; do
     grep -q -- "$needle" "$DROPIN" || report dropinpart warn "Drop-in missing '$needle' lines" "" \
-      "Compare against Phase 6 of BUILD-PLAN.md — an incomplete drop-in usually shows up as chip version 0x00."
+      "Compare against Phase 6 of GUIDE.md — an incomplete drop-in usually shows up as chip version 0x00."
   done
   grep -qE '^ExecStartPre=$' "$DROPIN" \
     && report dropinreset pass "Drop-in clears inherited ExecStartPre" \
@@ -455,7 +455,7 @@ else
     printf '\n%sEverything checks out.%s\n\n' "$G" "$N"
   else
     printf '\nFix FAIL items first — WARNs are often expected depending on state.\n'
-    printf 'For a guided view: %ssudo %s --json%s and paste into meshpoint-wizard.html\n\n' "$B" "$0" "$N"
+    printf 'For a guided view: %ssudo %s --json%s and paste into the wizard Diagnose section\n\n' "$B" "$0" "$N"
   fi
 fi
 
