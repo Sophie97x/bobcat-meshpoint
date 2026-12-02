@@ -26,11 +26,12 @@ set -euo pipefail
 
 BASE="https://github.com/sicXnull/Bobcat-Armbian/releases/download/1.0"
 IMG_29X="Bobcat29X_EMMC_Flasher.img.xz"
+SHA_29X="f797aaff9406e8db66a5c49075ac569e070a2ddc25b84de38b6995d621b56889"
 IMG_285="BobcatArmbian285.img.xz"
+SHA_285="a75f1ca460f982ad435aa7fd8d94cb24192a64bdf855fc5610a0eb9f82195270"
 
 MODEL=""
 DISK=""
-WORKDIR="${TMPDIR:-/tmp}/bobcat-armbian"
 
 if [ -t 1 ]; then R=$'\e[31m'; G=$'\e[32m'; Y=$'\e[33m'; B=$'\e[36m'; BLD=$'\e[1m'; N=$'\e[0m'
 else R=""; G=""; Y=""; B=""; BLD=""; N=""; fi
@@ -58,8 +59,8 @@ done
      On Linux use dd directly — see Phase 1 of GUIDE.md."
 
 case "$MODEL" in
-  G295|G290) IMG="$IMG_29X"; MODE="emmc" ;;
-  G285)      IMG="$IMG_285"; MODE="sd" ;;
+  G295|G290) IMG="$IMG_29X"; SHA256="$SHA_29X"; MODE="emmc" ;;
+  G285)      IMG="$IMG_285"; SHA256="$SHA_285"; MODE="sd" ;;
   G280)      die "No Armbian image has been released for the G280 yet.
      Watch https://github.com/sicXnull/Bobcat-Armbian/releases" ;;
   "")        die "--model is required (G295, G290, or G285). --list shows your disks." ;;
@@ -74,24 +75,24 @@ info "model $MODEL  ->  $IMG"
 # ---------------------------------------------------------------------------
 #  Download
 # ---------------------------------------------------------------------------
-mkdir -p "$WORKDIR"
+# A private directory ensures a stale or replaced decompressed image is never reused.
+WORKDIR="$(mktemp -d "${TMPDIR:-/tmp}/bobcat-armbian.XXXXXX")"
 XZ="$WORKDIR/$IMG"
 RAW="${XZ%.xz}"
+trap 'rm -f -- "$XZ" "$RAW"; rmdir -- "$WORKDIR"' EXIT
 
-if [ -f "$RAW" ]; then
-  ok "already decompressed: $RAW"
-else
-  if [ -f "$XZ" ]; then
-    ok "already downloaded: $XZ"
-  else
-    info "downloading (this is a few hundred MB)..."
-    curl -fL --progress-bar -o "$XZ" "$BASE/$IMG" || die "download failed"
-    ok "downloaded"
-  fi
-  info "decompressing..."
-  xz -d -k "$XZ" || die "xz failed"
-  ok "decompressed to $RAW"
-fi
+info "downloading (this is a few hundred MB)..."
+curl --proto '=https' --proto-redir '=https' -fL --progress-bar -o "$XZ" "$BASE/$IMG" \
+  || die "download failed"
+(
+  cd "$WORKDIR"
+  printf '%s  %s\n' "$SHA256" "$IMG" | shasum -a 256 -c -
+) || die "release image checksum mismatch"
+ok "verified download"
+
+info "decompressing..."
+xz -d -k "$XZ" || die "xz failed"
+ok "decompressed to $RAW"
 
 # ---------------------------------------------------------------------------
 #  Pick the target disk

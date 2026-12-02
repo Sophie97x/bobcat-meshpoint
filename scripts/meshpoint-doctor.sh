@@ -353,10 +353,14 @@ section "systemd drop-in"
 # =============================================================================
 if [ -f "$DROPIN" ]; then
   report dropin pass "Drop-in present" "$DROPIN"
-  for needle in "ln -sf" "gpio" "chmod 660" "sudoers-meshpoint"; do
+  for needle in "ln -sf" "gpio" "chmod 660"; do
     grep -q -- "$needle" "$DROPIN" || report dropinpart warn "Drop-in missing '$needle' lines" "" \
       "Compare against Phase 6 of GUIDE.md — an incomplete drop-in usually shows up as chip version 0x00."
   done
+  if grep -Eq 'ExecStartPre=.*(sudoers|chown.*meshpoint.*config)' "$DROPIN"; then
+    report dropinsecurity fail "Drop-in still uses the retired policy setup" "" \
+    "Replace the drop-in using Phase 6 of the current GUIDE.md."
+  fi
   grep -qE '^ExecStartPre=$' "$DROPIN" \
     && report dropinreset pass "Drop-in clears inherited ExecStartPre" \
     || report dropinreset warn "Drop-in does not clear inherited ExecStartPre" "" \

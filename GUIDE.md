@@ -152,13 +152,17 @@ You'll need the device's IP address throughout. Ethernet + DHCP is the path of l
 
 ## Phase 1 — Flash Armbian (pick your branch)
 
-Source for all branches: [sicXnull/Bobcat-Armbian](https://github.com/sicXnull/Bobcat-Armbian) — v26.02 rolling, kernel 6.18.4-current-rockchip64. Downloads are on the [releases page](https://github.com/sicXnull/Bobcat-Armbian/releases).
+Source for all branches: [sicXnull/Bobcat-Armbian](https://github.com/sicXnull/Bobcat-Armbian) — v26.02 rolling, kernel 6.18.4-current-rockchip64. Use the [1.0 release assets](https://github.com/sicXnull/Bobcat-Armbian/releases/tag/1.0).
 
 ---
 
 ### Branch A: G295 (validated path)
 
 **Image:** `Bobcat29X_EMMC_Flasher.img.xz`
+**SHA-256:** `f797aaff9406e8db66a5c49075ac569e070a2ddc25b84de38b6995d621b56889`
+
+Before writing the card, compare this digest with `shasum -a 256 Bobcat29X_EMMC_Flasher.img.xz` on macOS, `sha256sum Bobcat29X_EMMC_Flasher.img.xz` on Linux, or PowerShell’s `Get-FileHash -Algorithm SHA256 Bobcat29X_EMMC_Flasher.img.xz` on Windows. Stop if it differs.
+
 **What happens:** the SD card boots a flasher that writes Armbian to internal eMMC. **This overwrites the stock Helium firmware permanently.** Keep a backup image if you ever want vendor software back.
 
 #### Step 1. Write the flasher image to SD
@@ -215,6 +219,10 @@ Follow **[Branch A](#branch-a-g295-validated-path)** exactly.
 ### Branch C: G285 (SD boot, reversible, unvalidated)
 
 **Image:** `BobcatArmbian285.img.xz`
+**SHA-256:** `a75f1ca460f982ad435aa7fd8d94cb24192a64bdf855fc5610a0eb9f82195270`
+
+Before writing the card, compare this digest with `shasum -a 256 BobcatArmbian285.img.xz` on macOS, `sha256sum BobcatArmbian285.img.xz` on Linux, or PowerShell’s `Get-FileHash -Algorithm SHA256 BobcatArmbian285.img.xz` on Windows. Stop if it differs.
+
 **What happens:** the G285 boots and runs **entirely from the SD card**. Nothing is written to internal eMMC — pull the card and you're back to stock. That's a genuinely nice property for experimenting.
 
 **The catch:** nobody has confirmed Meshpoint works on a G285. The flashing is documented; everything from Phase 2 onward is inferred from the G295. Read [Appendix A](#appendix-a-g285-unknowns) before starting.
@@ -348,41 +356,17 @@ You want `/dev/spidev5.0` (and possibly `/dev/spidev5.1`).
 
 ## Phase 4 — Install Meshpoint (all models)
 
-### 4.1 Clone
+Run the **Install and configure** command from the current wizard, or the refreshed
+`scripts/meshpoint-uk-setup.sh` setup helper. They use a pinned upstream revision and
+install a validated, root-owned service policy. Running the upstream installer directly
+would restore its broader update privileges and can replace the Bobcat kernel.
 
-```bash
-sudo apt update
-sudo apt install -y git
-sudo git clone https://github.com/KMX415/meshpoint.git /opt/meshpoint
-```
+The dashboard can restart its own service. Run software updates from a trusted
+administrator shell using a reviewed installer. Preserve the kernel hold while validating
+any candidate kernel on spare hardware.
 
-### 4.2 Disable the distro upgrade — BEFORE running the installer
+**Checkpoint:** The installer completes without errors.
 
-The installer runs `apt-get upgrade`, which on this hardware can replace your pinned kernel and kill SPI.
-
-```bash
-sudo nano /opt/meshpoint/scripts/install.sh
-```
-
-Find and comment out:
-
-```
-apt-get upgrade -y -qq
-```
-
-> Running `install.sh` unedited is explicitly **not supported** on Bobcat hardware.
-
-### 4.3 Run it
-
-```bash
-sudo bash /opt/meshpoint/scripts/install.sh
-```
-
-Builds the SX1302 HAL with Meshtastic patches, creates a Python venv, installs the systemd service. Takes a while.
-
-**Do not reboot when it finishes** — configuration still has to happen.
-
-**Checkpoint:** Installer completes without errors.
 
 ---
 
@@ -422,8 +406,13 @@ capture:
 ### 5.3 Permissions
 
 ```bash
+sudo chown meshpoint:meshpoint /opt/meshpoint/config/local.yaml
+sudo chmod 0600 /opt/meshpoint/config/local.yaml
 sudo usermod -aG dialout meshpoint
 ```
+
+The installer keeps the configuration directory root-owned while allowing Meshpoint
+to update `local.yaml`.
 
 **Checkpoint:** `local.yaml` has the SPI path and reset pin above; region reads EU868.
 
@@ -442,9 +431,6 @@ Paste **above** the line reading `### Lines below this comment will be discarded
 ```ini
 [Service]
 ExecStartPre=
-
-ExecStartPre=+/bin/bash -c "cp /opt/meshpoint/config/sudoers-meshpoint /etc/sudoers.d/meshpoint && chmod 440 /etc/sudoers.d/meshpoint"
-ExecStartPre=+/bin/chown -R meshpoint:meshpoint /opt/meshpoint/config
 
 ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.0 ] && ln -sf /dev/spidev5.0 /dev/spidev0.0 || true'
 ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.1 ] && ln -sf /dev/spidev5.1 /dev/spidev0.1 || true'
@@ -631,23 +617,14 @@ Publish to community MQTT brokers and Home Assistant with auto-discovery. See th
 
 ---
 
-## Upgrades — the one rule
+## Upgrades
 
-Standard Meshpoint update flow, but **`apt-get upgrade` must stay commented out** in `install.sh`. Re-comment it after each pull if the pull restores it.
+Back up the configuration and data, then run **Install and configure** from the updated
+wizard or rerun the current setup helper. Use the current instructions for the service
+drop-in. Restart only after the installer has succeeded and a maintenance window is
+available. Use a supported kernel and bootloader tested for the specific board and SPI
+configuration before changing the package holds.
 
-```bash
-cd /opt/meshpoint
-sudo git fetch origin
-sudo git checkout main
-sudo git pull origin main
-# re-check that apt-get upgrade is still commented out in scripts/install.sh
-sudo bash /opt/meshpoint/scripts/install.sh
-sudo systemctl restart meshpoint
-```
-
-Hard-refresh dashboard tabs (Cmd+Shift+R) after updating so the browser loads the new frontend.
-
-Community reports v0.7.3.1 → v0.7.4 upgraded cleanly with just the `apt-get upgrade` guard in place.
 
 ---
 
