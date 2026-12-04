@@ -386,40 +386,98 @@ resolve_spi_path() {
 do_install() {
   step "Installing Meshpoint"
   run apt-get update
-  run apt-get install -y git
+  run apt-get install -y git sudo
 
-  if [ -d "$MESHPOINT_DIR/.git" ]; then
-    ok "$MESHPOINT_DIR already cloned — updating"
-    run git -C "$MESHPOINT_DIR" fetch origin
-    run git -C "$MESHPOINT_DIR" checkout main
-    run git -C "$MESHPOINT_DIR" pull origin main
-  else
-    run git clone https://github.com/KMX415/meshpoint.git "$MESHPOINT_DIR"
-    ok "cloned to $MESHPOINT_DIR"
-  fi
-
-  # Neutralise the distro upgrade. On Bobcat-Armbian a full upgrade can
-  # replace the pinned kernel and break SPI. Must happen before install.sh.
-  local inst="$MESHPOINT_DIR/scripts/install.sh"
-  [ -f "$inst" ] || die "$inst not found"
-  if grep -qE '^[[:space:]]*apt-get upgrade' "$inst"; then
-    run cp -a "$inst" "$inst.bak.$(date +%s)"
-    if [ "$DRY_RUN" = "true" ]; then
-      log "    [dry-run] comment out apt-get upgrade in install.sh"
-    else
-      sed -i 's/^\([[:space:]]*\)\(apt-get upgrade.*\)$/\1# \2  # disabled: Bobcat kernel pin/' "$inst"
-    fi
-    ok "commented out apt-get upgrade in install.sh"
-  else
-    ok "no active apt-get upgrade line in install.sh"
-  fi
-
-  info "running install.sh (builds the SX1302 HAL — this takes a while)"
+  info "installing the pinned Meshpoint source"
   if [ "$DRY_RUN" = "true" ]; then
-    log "    [dry-run] bash $inst"
-  else
-    bash "$inst" >>"$LOG" 2>&1 || die "install.sh failed — see $LOG"
+    log "    [dry-run] would verify and install Meshpoint 4e78804db9fd"
+    return
   fi
+
+  bash -euo pipefail <<'INSTALL_MESHPOINT'
+# Fetch the reviewed revisions. Do not run a checkout's existing installer.
+src=/opt/meshpoint
+upstream=https://github.com/KMX415/meshpoint.git
+revision=4e78804db9fddc94dde1be3d79bd6585ac6cd5d7
+if systemctl cat meshpoint >/dev/null 2>&1; then
+  systemctl stop meshpoint
+fi
+root_controlled_directory() {
+  local mode
+  [ -d "$1" ] && [ ! -L "$1" ] && [ "$(stat -c %u "$1")" = 0 ] || return 1
+  mode=$(stat -c %a "$1")
+  (( (8#$mode & 8#022) == 0 ))
+}
+if [ -e "$src" ] || [ -L "$src" ]; then
+  root_controlled_directory "$src" \
+    || { echo 'Expected a root-controlled Meshpoint installation directory.' >&2; exit 1; }
+fi
+if [ ! -d "$src/.git" ]; then
+  [ ! -e "$src" ] || [ -z "$(ls -A "$src")" ] \
+    || { echo 'Move the non-Git Meshpoint directory aside before reinstalling.' >&2; exit 1; }
+  git init "$src"
+  git -C "$src" remote add origin "$upstream"
+else
+  root_controlled_directory "$src/.git" \
+    || { echo 'Expected root-controlled Meshpoint Git metadata.' >&2; exit 1; }
+  git -C "$src" diff --quiet HEAD -- . ':(exclude)scripts/install.sh' \
+    || { echo 'Back up and resolve local changes before updating Meshpoint.' >&2; exit 1; }
+  # Earlier Bobcat installers changed this one apt command in place.
+  if ! git -C "$src" diff --quiet HEAD -- scripts/install.sh; then
+    cmp -s "$src/scripts/install.sh" <(
+      git -C "$src" show HEAD:scripts/install.sh |
+        sed 's/^\([[:space:]]*\)\(apt-get upgrade.*\)$/\1# \2  # disabled: Bobcat kernel pin/'
+    ) || { echo 'Back up your local installer changes before updating.' >&2; exit 1; }
+    git -C "$src" restore --source=HEAD --staged --worktree -- scripts/install.sh
+  fi
+fi
+git -C "$src" fetch --depth=1 "$upstream" "$revision"
+git -C "$src" -c core.hooksPath=/dev/null checkout --detach "$revision"
+[ "$(git -C "$src" rev-parse HEAD)" = "$revision" ]
+
+cfg="$src/config"
+[ -d "$cfg" ] && [ ! -L "$cfg" ] || { echo 'Unsafe config directory.' >&2; exit 1; }
+chown -hR root:root "$cfg"
+find "$cfg" -type d -exec chmod go-w {} +
+find "$cfg" -type f -exec chmod go-w {} +
+if [ -e "$cfg/local.yaml" ] || [ -L "$cfg/local.yaml" ]; then
+  [ -f "$cfg/local.yaml" ] && [ ! -L "$cfg/local.yaml" ] \
+    && [ "$(stat -c %h "$cfg/local.yaml")" = 1 ] \
+    || { echo 'Expected a regular, unlinked local.yaml.' >&2; exit 1; }
+  chmod 0600 "$cfg/local.yaml"
+fi
+
+# Limit dashboard privileges to its own service. Keep updates operator-run.
+policy=$(mktemp /etc/sudoers.d/.meshpoint.XXXXXX)
+install_script=
+trap 'rm -f -- "$policy" ${install_script:+"$install_script"}' EXIT
+printf '%s\n' \
+  'meshpoint ALL=(root) NOPASSWD: /usr/bin/systemctl restart meshpoint, /usr/bin/systemctl stop meshpoint' \
+  >"$policy"
+chmod 0440 "$policy"
+visudo -cf "$policy"
+mv -fT -- "$policy" /etc/sudoers.d/meshpoint
+
+# The pinned upstream installer assumes it controls config and sudoers.
+# Keep Bobcat's policy and kernel in place and pin its HAL checkout as well.
+install_script=$(mktemp "$src/scripts/.install-bobcat.XXXXXX")
+git -C "$src" show "$revision:scripts/install.sh" | sed \
+  -e '/^[[:space:]]*apt-get upgrade[[:space:]]/d' \
+  -e '/^chown -R meshpoint:meshpoint .*\/config"/d' \
+  -e '/^chown -R meshpoint:meshpoint .*\/config".*\/data"/d' \
+  -e '/^cp .*sudoers-meshpoint.*sudoers.d\/meshpoint$/d' \
+  -e '/^chmod 440 \/etc\/sudoers.d\/meshpoint$/d' \
+  -e 's|^cp "${MESHPOINT_DIR}/${SERVICE_FILE}" /etc/systemd/system/meshpoint.service$|sed -e "/sudoers-meshpoint/d" -e "/chown -R meshpoint:meshpoint .*config/d" "${MESHPOINT_DIR}/${SERVICE_FILE}" > /etc/systemd/system/meshpoint.service|' \
+  -e 's|git clone --depth 1 https://github.com/Lora-net/sx1302_hal.git "\$HAL_BUILD_DIR"|git init "$HAL_BUILD_DIR" \&\& git -C "$HAL_BUILD_DIR" fetch --depth=1 https://github.com/Lora-net/sx1302_hal.git 4b42025d1751e04632c0b04160e0d29dbbb222a5 \&\& git -C "$HAL_BUILD_DIR" checkout --detach FETCH_HEAD|' \
+  >"$install_script"
+bash "$install_script" --platform gateway
+chgrp meshpoint "$cfg"
+chmod 0750 "$cfg"
+if [ -f "$cfg/local.yaml" ]; then
+  chown meshpoint:meshpoint "$cfg/local.yaml"
+  chmod 0600 "$cfg/local.yaml"
+fi
+INSTALL_MESHPOINT
   ok "Meshpoint installed"
 }
 
@@ -451,12 +509,15 @@ do_configure() {
   [ -x "$py" ] || py="$(command -v python3)"
   [ -x "$py" ] || die "no python3 available to write YAML"
 
-  mkdir -p "$(dirname "$LOCAL_YAML")"
   [ -f "$LOCAL_YAML" ] && run cp -a "$LOCAL_YAML" "$LOCAL_YAML.bak.$(date +%s)"
 
   if [ "$DRY_RUN" = "true" ]; then
     log "    [dry-run] would merge config into $LOCAL_YAML"
     return
+  fi
+
+  if [ ! -e "$LOCAL_YAML" ]; then
+    install -m 0600 -o meshpoint -g meshpoint /dev/null "$LOCAL_YAML"
   fi
 
   MP_YAML="$LOCAL_YAML" MP_NAME="$DEV_NAME" MP_LAT="$LAT" MP_LON="$LON" MP_ALT="$ALT" \
@@ -554,9 +615,6 @@ do_dropin() {
   cat >"$f" <<EOF
 [Service]
 ExecStartPre=
-
-ExecStartPre=+/bin/bash -c "cp /opt/meshpoint/config/sudoers-meshpoint /etc/sudoers.d/meshpoint && chmod 440 /etc/sudoers.d/meshpoint"
-ExecStartPre=+/bin/chown -R meshpoint:meshpoint /opt/meshpoint/config
 
 ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.0 ] && ln -sf ${spi_base}.0 /dev/spidev0.0 || true'
 ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.1 ] && ln -sf ${spi_base}.1 /dev/spidev0.1 || true'

@@ -212,8 +212,8 @@
 "use strict";
 
 var TX_MAX=27, DIPOLE=2.15;
-var REPO="https://github.com/KMX415/meshpoint.git";
-var REL="https://github.com/sicXnull/Bobcat-Armbian/releases";
+var REL="https://github.com/sicXnull/Bobcat-Armbian/releases/tag/1.0";
+var IMAGE_SHA256={"Bobcat29X_EMMC_Flasher.img.xz": "f797aaff9406e8db66a5c49075ac569e070a2ddc25b84de38b6995d621b56889", "BobcatArmbian285.img.xz": "a75f1ca460f982ad435aa7fd8d94cb24192a64bdf855fc5610a0eb9f82195270"};
 
 /* 'erp' → conducted + (dBi − 2.15) − cable ≤ limit
    'fcc' → ≤30 dBm conducted; above 6 dBi reduce dB-for-dB; no duty cycle */
@@ -387,8 +387,6 @@ function buildDropin(){
   var spi=state.spi||"/dev/spidev5.0", base=spi.replace(/\.\d+$/,"");
   var Rp=state.rpin||"149", P=state.ppin||"147";
   return ["[Service]","ExecStartPre=","",
-   'ExecStartPre=+/bin/bash -c "cp /opt/meshpoint/config/sudoers-meshpoint /etc/sudoers.d/meshpoint && chmod 440 /etc/sudoers.d/meshpoint"',
-   "ExecStartPre=+/bin/chown -R meshpoint:meshpoint /opt/meshpoint/config","",
    "ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.0 ] && ln -sf "+base+".0 /dev/spidev0.0 || true'",
    "ExecStartPre=+/bin/sh -c '[ ! -e /dev/spidev0.1 ] && ln -sf "+base+".1 /dev/spidev0.1 || true'","",
    "ExecStartPre=+/bin/sh -c 'chown root:dialout "+base+".* && chmod 660 "+base+".* || true'","",
@@ -404,6 +402,97 @@ function buildDropin(){
    "ExecStartPre=+/bin/sleep 0.3",
    "ExecStartPre=+/bin/sh -c 'echo 0 > /sys/class/gpio/gpio"+Rp+"/value'","",
    "ExecStartPre=+/bin/sleep 1.5"].join("\n");
+}
+function buildPinnedInstall(){
+  return [
+    "apt-get update",
+    "apt-get install -y git sudo",
+    "",
+    "bash -euo pipefail <<'INSTALL_MESHPOINT'",
+    "# Fetch the reviewed revisions. Do not run a checkout's existing installer.",
+    "src=/opt/meshpoint",
+    "upstream=https://github.com/KMX415/meshpoint.git",
+    "revision=4e78804db9fddc94dde1be3d79bd6585ac6cd5d7",
+    "if systemctl cat meshpoint >/dev/null 2>&1; then",
+    "  systemctl stop meshpoint",
+    "fi",
+    "root_controlled_directory() {",
+    "  local mode",
+    "  [ -d \"$1\" ] && [ ! -L \"$1\" ] && [ \"$(stat -c %u \"$1\")\" = 0 ] || return 1",
+    "  mode=$(stat -c %a \"$1\")",
+    "  (( (8#$mode & 8#022) == 0 ))",
+    "}",
+    "if [ -e \"$src\" ] || [ -L \"$src\" ]; then",
+    "  root_controlled_directory \"$src\" \\",
+    "    || { echo 'Expected a root-controlled Meshpoint installation directory.' >&2; exit 1; }",
+    "fi",
+    "if [ ! -d \"$src/.git\" ]; then",
+    "  [ ! -e \"$src\" ] || [ -z \"$(ls -A \"$src\")\" ] \\",
+    "    || { echo 'Move the non-Git Meshpoint directory aside before reinstalling.' >&2; exit 1; }",
+    "  git init \"$src\"",
+    "  git -C \"$src\" remote add origin \"$upstream\"",
+    "else",
+    "  root_controlled_directory \"$src/.git\" \\",
+    "    || { echo 'Expected root-controlled Meshpoint Git metadata.' >&2; exit 1; }",
+    "  git -C \"$src\" diff --quiet HEAD -- . ':(exclude)scripts/install.sh' \\",
+    "    || { echo 'Back up and resolve local changes before updating Meshpoint.' >&2; exit 1; }",
+    "  # Earlier Bobcat installers changed this one apt command in place.",
+    "  if ! git -C \"$src\" diff --quiet HEAD -- scripts/install.sh; then",
+    "    cmp -s \"$src/scripts/install.sh\" <(",
+    "      git -C \"$src\" show HEAD:scripts/install.sh |",
+    "        sed 's/^\\([[:space:]]*\\)\\(apt-get upgrade.*\\)$/\\1# \\2  # disabled: Bobcat kernel pin/'",
+    "    ) || { echo 'Back up your local installer changes before updating.' >&2; exit 1; }",
+    "    git -C \"$src\" restore --source=HEAD --staged --worktree -- scripts/install.sh",
+    "  fi",
+    "fi",
+    "git -C \"$src\" fetch --depth=1 \"$upstream\" \"$revision\"",
+    "git -C \"$src\" -c core.hooksPath=/dev/null checkout --detach \"$revision\"",
+    "[ \"$(git -C \"$src\" rev-parse HEAD)\" = \"$revision\" ]",
+    "",
+    "cfg=\"$src/config\"",
+    "[ -d \"$cfg\" ] && [ ! -L \"$cfg\" ] || { echo 'Unsafe config directory.' >&2; exit 1; }",
+    "chown -hR root:root \"$cfg\"",
+    "find \"$cfg\" -type d -exec chmod go-w {} +",
+    "find \"$cfg\" -type f -exec chmod go-w {} +",
+    "if [ -e \"$cfg/local.yaml\" ] || [ -L \"$cfg/local.yaml\" ]; then",
+    "  [ -f \"$cfg/local.yaml\" ] && [ ! -L \"$cfg/local.yaml\" ] \\",
+    "    && [ \"$(stat -c %h \"$cfg/local.yaml\")\" = 1 ] \\",
+    "    || { echo 'Expected a regular, unlinked local.yaml.' >&2; exit 1; }",
+    "  chmod 0600 \"$cfg/local.yaml\"",
+    "fi",
+    "",
+    "# Limit dashboard privileges to its own service. Keep updates operator-run.",
+    "policy=$(mktemp /etc/sudoers.d/.meshpoint.XXXXXX)",
+    "install_script=",
+    "trap 'rm -f -- \"$policy\" ${install_script:+\"$install_script\"}' EXIT",
+    "printf '%s\\n' \\",
+    "  'meshpoint ALL=(root) NOPASSWD: /usr/bin/systemctl restart meshpoint, /usr/bin/systemctl stop meshpoint' \\",
+    "  >\"$policy\"",
+    "chmod 0440 \"$policy\"",
+    "visudo -cf \"$policy\"",
+    "mv -fT -- \"$policy\" /etc/sudoers.d/meshpoint",
+    "",
+    "# The pinned upstream installer assumes it controls config and sudoers.",
+    "# Keep Bobcat's policy and kernel in place and pin its HAL checkout as well.",
+    "install_script=$(mktemp \"$src/scripts/.install-bobcat.XXXXXX\")",
+    "git -C \"$src\" show \"$revision:scripts/install.sh\" | sed \\",
+    "  -e '/^[[:space:]]*apt-get upgrade[[:space:]]/d' \\",
+    "  -e '/^chown -R meshpoint:meshpoint .*\\/config\"/d' \\",
+    "  -e '/^chown -R meshpoint:meshpoint .*\\/config\".*\\/data\"/d' \\",
+    "  -e '/^cp .*sudoers-meshpoint.*sudoers.d\\/meshpoint$/d' \\",
+    "  -e '/^chmod 440 \\/etc\\/sudoers.d\\/meshpoint$/d' \\",
+    "  -e 's|^cp \"${MESHPOINT_DIR}/${SERVICE_FILE}\" /etc/systemd/system/meshpoint.service$|sed -e \"/sudoers-meshpoint/d\" -e \"/chown -R meshpoint:meshpoint .*config/d\" \"${MESHPOINT_DIR}/${SERVICE_FILE}\" > /etc/systemd/system/meshpoint.service|' \\",
+    "  -e 's|git clone --depth 1 https://github.com/Lora-net/sx1302_hal.git \"\\$HAL_BUILD_DIR\"|git init \"$HAL_BUILD_DIR\" \\&\\& git -C \"$HAL_BUILD_DIR\" fetch --depth=1 https://github.com/Lora-net/sx1302_hal.git 4b42025d1751e04632c0b04160e0d29dbbb222a5 \\&\\& git -C \"$HAL_BUILD_DIR\" checkout --detach FETCH_HEAD|' \\",
+    "  >\"$install_script\"",
+    "bash \"$install_script\" --platform gateway",
+    "chgrp meshpoint \"$cfg\"",
+    "chmod 0750 \"$cfg\"",
+    "if [ -f \"$cfg/local.yaml\" ]; then",
+    "  chown meshpoint:meshpoint \"$cfg/local.yaml\"",
+    "  chmod 0600 \"$cfg/local.yaml\"",
+    "fi",
+    "INSTALL_MESHPOINT"
+  ].join("\n");
 }
 var STAGES=[
  {t:"Pin the kernel, enable SPI",note:"Reboots when done. It also prints which Bobcat model it thinks you have.",cmd:function(){ return "" +
@@ -424,16 +513,11 @@ var STAGES=[
   "set -e\n"+
   "ls -l /dev/spidev5.0 || { echo 'NO SPI BUS - stop here, see Help'; exit 1; }\n\n"+
   "# --- install ---------------------------------------------------------\n"+
-  "apt-get update\napt-get install -y git\n"+
-  "[ -d /opt/meshpoint/.git ] || git clone "+REPO+" /opt/meshpoint\n\n"+
-  "# stop install.sh upgrading the kernel we just pinned\n"+
-  "sed -i 's/^\\([[:space:]]*\\)\\(apt-get upgrade.*\\)$/\\1# \\2  # disabled: Bobcat kernel pin/' /opt/meshpoint/scripts/install.sh\n\n"+
-  "bash /opt/meshpoint/scripts/install.sh\n\n"+
+  buildPinnedInstall()+"\n\n"+
   "# --- configure -------------------------------------------------------\n"+
-  "mkdir -p /opt/meshpoint/config\n"+
   "[ -f /opt/meshpoint/config/local.yaml ] && cp -a /opt/meshpoint/config/local.yaml /opt/meshpoint/config/local.yaml.bak.$(date +%s)\n\n"+
-  "cat > /opt/meshpoint/config/local.yaml <<'YAML_EOF'\n"+buildYaml(txNow())+"\nYAML_EOF\n\n"+
-  "usermod -aG dialout meshpoint\n\n"+
+  "umask 077\ncat > /opt/meshpoint/config/local.yaml <<'YAML_EOF'\n"+buildYaml(txNow())+"\nYAML_EOF\n\n"+
+  "chown meshpoint:meshpoint /opt/meshpoint/config/local.yaml\nchmod 0600 /opt/meshpoint/config/local.yaml\nusermod -aG dialout meshpoint\n\n"+
   "# Meshpoint expects Pi paths and GPIO numbering; this bridges the gap\n"+
   "mkdir -p /etc/systemd/system/meshpoint.service.d\n"+
   "cat > /etc/systemd/system/meshpoint.service.d/override.conf <<'CONF_EOF'\n"+buildDropin()+"\nCONF_EOF\n\n"+
@@ -732,7 +816,12 @@ function stepFlash(c){
   var img=m.img||MODELS.G295.img, raw=img.replace(/\.xz$/,"");
 
   c.appendChild(el("p",null,"1. Download <code>"+esc(img)+"</code> from the <a href='"+REL+"' target='_blank' rel='noopener'>releases page</a>."));
-  c.appendChild(el("p",null,"2. Write it with <a href='https://etcher.balena.io' target='_blank' rel='noopener'>balenaEtcher</a>"+
+  var digest=IMAGE_SHA256[img];
+  var verify=state.os==="win" ? "Get-FileHash -Algorithm SHA256 -LiteralPath "+img :
+    (state.os==="linux" ? "sha256sum "+img : "shasum -a 256 "+img);
+  c.appendChild(el("p",null,"2. Compare the SHA-256 digest with <code>"+esc(digest)+"</code>. Stop if it differs."));
+  c.appendChild(block(verify));
+  c.appendChild(el("p",null,"3. Write it with <a href='https://etcher.balena.io' target='_blank' rel='noopener'>balenaEtcher</a>"+
     (state.os==="win"?" or <a href='https://rufus.ie' target='_blank' rel='noopener'>Rufus</a>":"")+
     " — takes the <code>.img.xz</code> as-is and won't let you pick your system disk."));
 
@@ -748,7 +837,7 @@ function stepFlash(c){
 
   c.appendChild(el("div","note warn","<b>Attach the antenna before powering on</b>Transmitting into an open socket damages the radio."));
 
-  c.appendChild(el("h3",null,"3. Then, at the device"));
+  c.appendChild(el("h3",null,"4. Then, at the device"));
   if((m.mode||"emmc")==="emmc"){
     c.appendChild(el("ol",null,"<li>Power off, insert the card, power on</li>"+
       "<li><b>Wait up to 10 minutes — don't cut power.</b> The LED flashes when it's done</li>"+
